@@ -1610,7 +1610,7 @@
     els.drawerPrevBtn.disabled = !nav.prev;
     els.drawerNextBtn.disabled = !nav.next;
     els.drawerPos.textContent =
-      nav.index >= 0 ? `第 ${nav.index + 1} / ${nav.list.length} 条` : `共 ${nav.list.length} 条`;
+      nav.index >= 0 ? `第 ${nav.index + 1} / ${nav.list.length} 部` : `共 ${nav.list.length} 部`;
   }
 
   function navigateDetail(delta) {
@@ -1697,7 +1697,7 @@
     updateDrawerNav(id);
 
     els.detailFields.innerHTML = '';
-    for (const field of ALL_FIELDS) {
+    for (const field of ALL_FIELDS.filter((f) => f !== '编号' && f !== '作品（中/日/英）')) {
       const dt = document.createElement('dt');
       dt.textContent = field;
       const dd = document.createElement('dd');

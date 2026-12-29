@@ -2583,3 +2583,28 @@ html[data-theme="dark"] #random-btn {
   .hero-title { font-size: 19px; }
   .hero-metrics { padding: 8px 10px; }
 }
+
+/* Detail drawer refinement */
+.detail-drawer { width: min(500px, 100vw); }
+.drawer-header { padding: 10px 16px; }
+.drawer-nav-bar { padding: 7px 16px; }
+.detail-cover { height: 330px; }
+.detail-cover .nsfw-cover-mask {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 234px; height: 292px;
+  border-radius: 14px;
+  background: rgba(30, 27, 75, 0.58);
+  border: 1px solid rgba(255,255,255,.28);
+  box-shadow: 0 18px 40px rgba(0,0,0,.45);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  font-size: 14px;
+}
+.detail-cover .nsfw-cover-mask:hover { background: rgba(49, 46, 129, 0.66); }
+.detail-fields { grid-template-columns: 96px minmax(0,1fr); gap: 9px 12px; }
+.detail-fields dt, .detail-fields dd { padding-bottom: 8px; border-bottom: 1px dashed var(--border); }
+.detail-share-bar .btn, .detail-user-bar .btn { border-radius: 999px; }
+.detail-cover { justify-content: center; }
+.detail-cover-char { position: absolute; left: 18px; bottom: 18px; }
+.detail-cover-code { position: absolute; right: 18px; bottom: 18px; }
