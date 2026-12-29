@@ -400,3 +400,117 @@ test('v2 厂商专题统计、拼写容错搜索、外链生成与收藏报告',
   assert.equal(report.topVendors[0][0], "Key（Visual Art's）");
   assert.equal(report.topVendors[0][1], 3);
 });
+
+test('v3 covers.json 结构完整性与合法性校验', () => {
+  const coversPath = path.resolve(__dirname, '..', 'covers.json');
+  assert.ok(fs.existsSync(coversPath), 'covers.json 必须存在');
+  const covers = JSON.parse(fs.readFileSync(coversPath, 'utf-8'));
+  assert.ok(Array.isArray(covers), 'covers.json 根节点必须是数组');
+  assert.equal(covers.length, 145, 'covers.json 必须包含 145 条记录');
+
+  const expectedKeys = ['编号', 'cover_url', 'source', 'source_id', 'source_page_url', 'sexual', 'confidence'];
+  const seenIds = new Set();
+  const itemById = new Map(items.map((it) => [it['编号'], it]));
+
+  let matchedCount = 0;
+  for (const row of covers) {
+    for (const k of expectedKeys) {
+      assert.ok(Object.prototype.hasOwnProperty.call(row, k), `记录 ${row['编号']} 缺少字段 ${k}`);
+    }
+    assert.ok(itemById.has(row['编号']), `未知编号 ${row['编号']}`);
+    assert.ok(!seenIds.has(row['编号']), `重复编号 ${row['编号']}`);
+    seenIds.add(row['编号']);
+
+    assert.equal(typeof row.confidence, 'number');
+    if (row.cover_url !== null) {
+      matchedCount += 1;
+      assert.ok(/^https:\/\//.test(row.cover_url), `无效封面 URL: ${row.cover_url}`);
+      assert.ok(row.source === 'bangumi' || row.source === 'vndb', `未知来源: ${row.source}`);
+      assert.ok(row.source_id, `缺少 source_id: ${row['编号']}`);
+      assert.ok(/^https:\/\//.test(row.source_page_url), `无效来源页 URL: ${row.source_page_url}`);
+      assert.ok(row.confidence >= 55, `已匹配条目置信度过低: ${row['编号']} -> ${row.confidence}`);
+      const item = itemById.get(row['编号']);
+      if (item._isAppendix) {
+        assert.equal(row.source, 'vndb', `附录条目 ${row['编号']} 应使用 VNDB`);
+      }
+    } else {
+      assert.equal(row.source, null);
+      assert.equal(row.source_id, null);
+      assert.equal(row.source_page_url, null);
+    }
+  }
+  assert.equal(seenIds.size, 145);
+  assert.ok(matchedCount >= 130, `匹配覆盖率过低: ${matchedCount}/145`);
+});
+
+test('v3 封面附加与无封面回退逻辑', () => {
+  const cloned = core.hydrateItems(rawData);
+  // 缺失/空 coversList 回退为 null
+  core.attachCovers(cloned, null);
+  assert.equal(cloned[0]._cover, null);
+
+  // 部分匹配与空封面字段
+  core.attachCovers(cloned, [
+    {
+      编号: '001',
+      cover_url: 'https://lain.bgm.tv/pic/cover/c/example.jpg',
+      source: 'bangumi',
+      source_id: 1077,
+      source_page_url: 'https://bgm.tv/subject/1077',
+      sexual: null,
+      confidence: 100,
+    },
+    {
+      编号: '049',
+      cover_url: null,
+      source: null,
+      source_id: null,
+      source_page_url: null,
+      sexual: null,
+      confidence: 27,
+    },
+  ]);
+
+  const kanon = cloned.find((x) => x['编号'] === '001');
+  const kara = cloned.find((x) => x['编号'] === '049');
+  const air = cloned.find((x) => x['编号'] === '002');
+  assert.equal(kanon._cover.source, 'bangumi');
+  assert.equal(kara._cover, null, 'cover_url 为 null 时应回退占位图');
+  assert.equal(air._cover, null, '未包含在 covers 中的条目应回退占位图');
+});
+
+test('v3 成人向封面检测、全局开关与单条解锁逻辑', () => {
+  const cloned = core.hydrateItems(rawData);
+  core.attachCovers(cloned, [
+    { 编号: '001', cover_url: 'https://example.com/1.jpg', source: 'bangumi', source_id: 1, source_page_url: 'https://bgm.tv/subject/1', sexual: null, confidence: 100 },
+    { 编号: '105', cover_url: 'https://example.com/105.jpg', source: 'vndb', source_id: 'v9', source_page_url: 'https://vndb.org/v9', sexual: 2, confidence: 88 },
+    { 编号: '107', cover_url: 'https://example.com/107.jpg', source: 'bangumi', source_id: 37994, source_page_url: 'https://bgm.tv/subject/37994', sexual: null, confidence: 90 },
+    { 编号: '124', cover_url: 'https://example.com/124.jpg', source: 'vndb', source_id: 'v2087', source_page_url: 'https://vndb.org/v2087', sexual: 0.15, confidence: 100 },
+    { 编号: '144', cover_url: null, source: null, source_id: null, source_page_url: null, sexual: null, confidence: 35 },
+  ]);
+
+  const kanon = cloned.find((x) => x['编号'] === '001');
+  const bibleBlack = cloned.find((x) => x['编号'] === '105'); // Ch.16 + sexual=2
+  const yakin = cloned.find((x) => x['编号'] === '107'); // Ch.16 + bangumi (sexual=null)
+  const cafe = cloned.find((x) => x['编号'] === '124'); // Appendix + sexual=0.15
+  const rance = cloned.find((x) => x['编号'] === '144'); // Ch.16 但无封面
+
+  assert.equal(core.isNsfwCover(kanon), false);
+  assert.equal(core.isNsfwCover(bibleBlack), true);
+  assert.equal(core.isNsfwCover(yakin), true, '第 16 章来源即使 Bangumi sexual=null 也应视为成人向');
+  assert.equal(core.isNsfwCover(cafe), false, 'VNDB sexual < 1 且非第 16 章不应误判');
+
+  assert.equal(core.shouldBlurCover(kanon, true, new Set()), false);
+  assert.equal(core.shouldBlurCover(bibleBlack, true, new Set()), true);
+  assert.equal(core.shouldBlurCover(yakin, true, new Set()), true);
+  assert.equal(core.shouldBlurCover(rance, true, new Set()), false, '无封面时不加遮罩，直接走占位图');
+
+  // 单条解锁只影响该条目
+  const revealed = new Set(['105']);
+  assert.equal(core.shouldBlurCover(bibleBlack, true, revealed), false);
+  assert.equal(core.shouldBlurCover(yakin, true, revealed), true);
+
+  // 关闭全局开关后全部不模糊
+  assert.equal(core.shouldBlurCover(bibleBlack, false, new Set()), false);
+  assert.equal(core.shouldBlurCover(yakin, false, new Set()), false);
+});

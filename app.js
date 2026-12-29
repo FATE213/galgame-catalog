@@ -2,10 +2,13 @@
   'use strict';
 
   const DATA_URL = './galgame-catalog-data.json';
+  const COVERS_URL = './covers.json';
   const USER_STATE_KEY = 'galgame_catalog_user_state_v1';
   const LEGACY_KEYS = ['galgame_catalog_user_state', 'galgame_favorites', 'galgame_statuses'];
   const RECENT_SEARCH_KEY = 'galgame_catalog_recent_searches_v1';
   const THEME_KEY = 'galgame_catalog_theme_v1';
+  const BLUR_NSFW_KEY = 'galgame_catalog_blur_nsfw_v1';
+  const TIMELINE_THUMB_KEY = 'galgame_catalog_timeline_thumb_v1';
 
   const COVER_GRADIENTS = [
     ['#1e1b4b', '#ec4899'],
@@ -58,6 +61,10 @@
     activeDetailId: null,
     lastFocusedEl: null,
     recentSearches: [],
+    coversMap: new Map(),
+    blurNsfw: true,
+    showTimelineThumb: false,
+    revealedNsfwIds: new Set(),
     user: {
       favorites: new Set(),
       statuses: {},
@@ -243,6 +250,69 @@
     if (state.tab === 'report' && state.items.length > 0) {
       renderReportView();
     }
+  }
+
+  function isNsfwCover(item) {
+    if (!item) return false;
+    const ch = String(item['章节'] || '');
+    if (ch.startsWith('16｜') || ch.includes('成人向')) return true;
+    const sexual = item._cover && item._cover.sexual;
+    return typeof sexual === 'number' && sexual >= 1;
+  }
+
+  function shouldBlurCover(item, blurEnabled = state.blurNsfw, revealedSet = state.revealedNsfwIds) {
+    if (!blurEnabled) return false;
+    if (!item || !item._cover || !item._cover.cover_url) return false;
+    if (!isNsfwCover(item)) return false;
+    if (revealedSet && revealedSet.has(item['编号'])) return false;
+    return true;
+  }
+
+  function attachCovers(items, coversList) {
+    const map = new Map();
+    if (Array.isArray(coversList)) {
+      for (const entry of coversList) {
+        if (!entry || typeof entry !== 'object') continue;
+        const nid = normalizeId(entry['编号']);
+        if (nid) map.set(nid, entry);
+      }
+    }
+    for (const item of items) {
+      const cov = map.get(normalizeId(item['编号']));
+      item._cover = cov && cov.cover_url ? cov : null;
+    }
+    return items;
+  }
+
+  function loadDisplayPrefs() {
+    let blur = true;
+    let tlThumb = false;
+    try {
+      const rawBlur = localStorage.getItem(BLUR_NSFW_KEY);
+      if (rawBlur === 'false') blur = false;
+      else if (rawBlur === 'true') blur = true;
+      const rawTl = localStorage.getItem(TIMELINE_THUMB_KEY);
+      if (rawTl === 'true') tlThumb = true;
+    } catch (_) {}
+    state.blurNsfw = blur;
+    state.showTimelineThumb = tlThumb;
+    if (els.settingBlurNsfw) {
+      els.settingBlurNsfw.checked = blur;
+    }
+  }
+
+  function saveBlurNsfwPref(val) {
+    state.blurNsfw = Boolean(val);
+    try {
+      localStorage.setItem(BLUR_NSFW_KEY, state.blurNsfw ? 'true' : 'false');
+    } catch (_) {}
+  }
+
+  function saveTimelineThumbPref(val) {
+    state.showTimelineThumb = Boolean(val);
+    try {
+      localStorage.setItem(TIMELINE_THUMB_KEY, state.showTimelineThumb ? 'true' : 'false');
+    } catch (_) {}
   }
 
   function loadAndMigrateUserState(storage, validIds = null) {
@@ -774,6 +844,147 @@
     }
   }
 
+  function createNsfwMaskButton(item, compact = false, onReveal) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    if (compact) {
+      btn.className = 'nsfw-thumb-mask';
+      btn.textContent = '18+';
+      btn.setAttribute('aria-label', `点击显示《${item._title.zh}》的成人向封面`);
+    } else {
+      btn.className = 'nsfw-cover-mask';
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = '成人向封面，点击显示';
+      const subSpan = document.createElement('span');
+      subSpan.className = 'nsfw-mask-sub';
+      subSpan.textContent = '已启用默认模糊保护';
+      btn.append(titleSpan, subSpan);
+      btn.setAttribute('aria-label', `成人向封面，点击显示《${item._title.zh}》`);
+    }
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (typeof onReveal === 'function') {
+        onReveal();
+      } else {
+        revealNsfwCover(item['编号']);
+      }
+    });
+    return btn;
+  }
+
+  function syncCoverContainerBlur(containerEl, item, compact = false) {
+    if (!containerEl) return;
+    const oldMask = containerEl.querySelector('.nsfw-cover-mask, .nsfw-thumb-mask');
+    if (oldMask) oldMask.remove();
+    const imgFailed = containerEl.dataset.imgFailed === 'true';
+    const blurred = !imgFailed && shouldBlurCover(item);
+    containerEl.classList.toggle('is-nsfw-blurred', blurred);
+    if (blurred) {
+      containerEl.appendChild(createNsfwMaskButton(item, compact));
+    }
+  }
+
+  function revealNsfwCover(id) {
+    if (!id) return;
+    state.revealedNsfwIds.add(id);
+    const itemsById = state.items.find((it) => it['编号'] === id);
+    if (!itemsById) return;
+    for (const el of document.querySelectorAll(`[data-cover-id="${id}"]`)) {
+      syncCoverContainerBlur(el, itemsById, el.dataset.coverCompact === 'true');
+    }
+    if (state.activeDetailId === id) {
+      renderDetailCoverSource(itemsById);
+    }
+  }
+
+  function hideNsfwCover(id) {
+    if (!id) return;
+    state.revealedNsfwIds.delete(id);
+    const itemsById = state.items.find((it) => it['编号'] === id);
+    if (!itemsById) return;
+    for (const el of document.querySelectorAll(`[data-cover-id="${id}"]`)) {
+      syncCoverContainerBlur(el, itemsById, el.dataset.coverCompact === 'true');
+    }
+    if (state.activeDetailId === id) {
+      renderDetailCoverSource(itemsById);
+    }
+  }
+
+  function syncAllNsfwMasks() {
+    const byId = new Map(state.items.map((it) => [it['编号'], it]));
+    for (const el of document.querySelectorAll('[data-cover-id]')) {
+      const item = byId.get(el.dataset.coverId);
+      if (item) {
+        syncCoverContainerBlur(el, item, el.dataset.coverCompact === 'true');
+      }
+    }
+    if (state.activeDetailId) {
+      const cur = byId.get(state.activeDetailId);
+      if (cur) renderDetailCoverSource(cur);
+    }
+  }
+
+  function attachCoverVisual(containerEl, item, opts = {}) {
+    const {
+      imgClass = 'card-cover-img',
+      compact = false,
+      lazy = true,
+      withBackdrop = false,
+    } = opts;
+
+    containerEl.dataset.coverId = item['编号'];
+    containerEl.dataset.coverCompact = compact ? 'true' : 'false';
+    containerEl.dataset.imgFailed = 'false';
+
+    const cov = item._cover;
+    if (!cov || !cov.cover_url) {
+      containerEl.classList.remove('has-img', 'is-nsfw-blurred');
+      return;
+    }
+
+    let backdropImg = null;
+    if (withBackdrop) {
+      backdropImg = document.createElement('img');
+      backdropImg.className = 'detail-cover-backdrop';
+      backdropImg.alt = '';
+      backdropImg.setAttribute('aria-hidden', 'true');
+      backdropImg.referrerPolicy = 'no-referrer';
+      backdropImg.src = cov.cover_url;
+      containerEl.appendChild(backdropImg);
+    }
+
+    const img = document.createElement('img');
+    img.className = imgClass;
+    img.alt = `${item._title.zh} 封面`;
+    img.decoding = 'async';
+    img.referrerPolicy = 'no-referrer';
+    if (lazy) {
+      img.loading = 'lazy';
+    }
+
+    img.addEventListener('load', () => {
+      if (img.naturalWidth > 0) {
+        containerEl.classList.add('has-img');
+      }
+    });
+    img.addEventListener('error', () => {
+      containerEl.dataset.imgFailed = 'true';
+      containerEl.classList.remove('has-img', 'is-nsfw-blurred');
+      if (backdropImg && backdropImg.parentNode) backdropImg.remove();
+      const mask = containerEl.querySelector('.nsfw-cover-mask, .nsfw-thumb-mask');
+      if (mask) mask.remove();
+      img.remove();
+    });
+
+    img.src = cov.cover_url;
+    containerEl.appendChild(img);
+    if (img.complete && img.naturalWidth > 0) {
+      containerEl.classList.add('has-img');
+    }
+
+    syncCoverContainerBlur(containerEl, item, compact);
+  }
+
   function createWorkCardElement(item, options = {}) {
     const { query = '', reasonText = '', openOnVendorClick = true } = options;
     const id = item['编号'];
@@ -810,6 +1021,7 @@
     }
 
     cover.append(mono, topRight);
+    attachCoverVisual(cover, item, { imgClass: 'card-cover-img', compact: false, lazy: true });
 
     const body = document.createElement('div');
     body.className = 'card-body';
@@ -946,6 +1158,18 @@
       tr.setAttribute('role', 'button');
       tr.setAttribute('aria-label', `查看《${item._title.zh}》详情（编号 ${id}）`);
 
+      const tdCover = document.createElement('td');
+      const thumbWrap = document.createElement('div');
+      thumbWrap.className = 'table-thumb';
+      thumbWrap.style.background = item._gradient;
+      const thumbChar = document.createElement('span');
+      thumbChar.className = 'table-thumb-char';
+      thumbChar.textContent = item._monogram;
+      thumbWrap.appendChild(thumbChar);
+      attachCoverVisual(thumbWrap, item, { imgClass: 'table-thumb-img', compact: true, lazy: true });
+      tdCover.appendChild(thumbWrap);
+      tr.appendChild(tdCover);
+
       const tdId = document.createElement('td');
       appendHighlightedText(tdId, id, state.query);
       tr.appendChild(tdId);
@@ -1075,9 +1299,28 @@
     } else {
       leftSpan.textContent = `按动画首播年份从早到晚排列（共 ${flat.length} 部 · ${yearGrpCount} 个年份节点 · 附录单独置底）`;
     }
+    const rightWrap = document.createElement('div');
+    rightWrap.className = 'timeline-banner-right';
+
+    const toggleLbl = document.createElement('label');
+    toggleLbl.className = 'timeline-thumb-toggle';
+    const toggleCb = document.createElement('input');
+    toggleCb.type = 'checkbox';
+    toggleCb.id = 'timeline-thumb-toggle';
+    toggleCb.checked = state.showTimelineThumb;
+    toggleCb.setAttribute('aria-label', '在时间线中显示小封面');
+    toggleCb.addEventListener('change', (e) => {
+      saveTimelineThumbPref(e.target.checked);
+      renderTimeline(timelineData);
+    });
+    const toggleTxt = document.createElement('span');
+    toggleTxt.textContent = '显示小封面';
+    toggleLbl.append(toggleCb, toggleTxt);
+
     const rightSpan = document.createElement('span');
     rightSpan.textContent = '点击任意作品查看详情';
-    els.timelineBanner.append(leftSpan, rightSpan);
+    rightWrap.append(toggleLbl, rightSpan);
+    els.timelineBanner.append(leftSpan, rightWrap);
 
     els.timelineList.innerHTML = '';
     const frag = document.createDocumentFragment();
@@ -1120,6 +1363,20 @@
         idSpan.className = 'timeline-item-id';
         idSpan.textContent = `#${id}`;
 
+        if (state.showTimelineThumb) {
+          const tlThumb = document.createElement('span');
+          tlThumb.className = 'timeline-thumb';
+          tlThumb.style.background = item._gradient;
+          const tlChar = document.createElement('span');
+          tlChar.className = 'timeline-thumb-char';
+          tlChar.textContent = item._monogram;
+          tlThumb.appendChild(tlChar);
+          attachCoverVisual(tlThumb, item, { imgClass: 'timeline-thumb-img', compact: true, lazy: true });
+          btn.append(tlThumb, idSpan);
+        } else {
+          btn.appendChild(idSpan);
+        }
+
         const textWrap = document.createElement('span');
         textWrap.className = 'timeline-item-text';
 
@@ -1132,7 +1389,7 @@
         metaSpan.textContent = `${displayVal(item['原作厂商'])} · ${displayVal(item['动画形式'])}`;
 
         textWrap.append(titleSpan, metaSpan);
-        btn.append(idSpan, textWrap);
+        btn.appendChild(textWrap);
         btn.addEventListener('click', () => openDetail(id));
         itemsWrap.appendChild(btn);
       }
@@ -1324,6 +1581,48 @@
     }
   }
 
+  function renderDetailCoverSource(item) {
+    if (!els.detailCoverSource) return;
+    els.detailCoverSource.innerHTML = '';
+    const cov = item._cover;
+    if (!cov || !cov.cover_url) {
+      const span = document.createElement('span');
+      span.textContent = '暂无匹配外链封面（使用渐变首字占位）';
+      els.detailCoverSource.appendChild(span);
+      return;
+    }
+
+    const left = document.createElement('div');
+    left.className = 'detail-cover-source-meta';
+    const srcName = cov.source === 'bangumi' ? 'Bangumi' : 'VNDB';
+    const link = document.createElement('a');
+    link.className = 'cover-source-link';
+    link.href = cov.source_page_url || '#';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = `封面来源：${srcName} (${cov.source_id}) ↗`;
+    link.setAttribute('aria-label', `前往 ${srcName} 查看《${item._title.zh}》原始条目`);
+    left.appendChild(link);
+    els.detailCoverSource.appendChild(left);
+
+    const right = document.createElement('div');
+    right.className = 'detail-cover-source-actions';
+    if (typeof cov.confidence === 'number') {
+      const conf = document.createElement('span');
+      conf.textContent = `匹配置信度 ${cov.confidence}%`;
+      right.appendChild(conf);
+    }
+    if (state.blurNsfw && isNsfwCover(item) && state.revealedNsfwIds.has(item['编号'])) {
+      const rehideBtn = document.createElement('button');
+      rehideBtn.type = 'button';
+      rehideBtn.className = 'nsfw-rehide-btn';
+      rehideBtn.textContent = '重新遮盖';
+      rehideBtn.addEventListener('click', () => hideNsfwCover(item['编号']));
+      right.appendChild(rehideBtn);
+    }
+    els.detailCoverSource.appendChild(right);
+  }
+
   function openDetail(id, opts = {}) {
     const item = state.items.find((it) => it['编号'] === id);
     if (!item) return;
@@ -1334,9 +1633,21 @@
 
     els.detailId.textContent = `#${id}`;
     els.detailAppendixTag.hidden = !item._isAppendix;
+    for (const stale of els.detailCover.querySelectorAll('.detail-cover-backdrop, .detail-cover-img, .nsfw-cover-mask')) {
+      stale.remove();
+    }
+    els.detailCover.classList.remove('has-img', 'is-nsfw-blurred');
     els.detailCover.style.background = item._gradient;
     els.detailCoverChar.textContent = item._monogram;
     els.detailCoverCode.textContent = `#${id}`;
+    attachCoverVisual(els.detailCover, item, {
+      imgClass: 'detail-cover-img',
+      compact: false,
+      lazy: false,
+      withBackdrop: true,
+    });
+    renderDetailCoverSource(item);
+
     els.detailTitle.textContent = item._title.zh;
     els.detailSubtitles.textContent =
       item._title.subs.length > 0 ? item._title.subs.join(' ／ ') : '—';
@@ -2284,6 +2595,7 @@
         _tagTokens: tags,
         _gradient: getCoverGradient(item),
         _monogram: getMonogram(title.zh),
+        _cover: null,
         _searchText: searchParts,
         _fuzzyTokens: Array.from(fuzzyTokens),
       };
@@ -2306,7 +2618,10 @@
   async function loadCatalogData() {
     els.loadError.hidden = true;
     try {
-      const res = await fetch(DATA_URL, { cache: 'no-store' });
+      const [res, coversRes] = await Promise.all([
+        fetch(DATA_URL, { cache: 'no-store' }),
+        fetch(COVERS_URL).catch(() => null),
+      ]);
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} ${res.statusText}`);
       }
@@ -2314,8 +2629,15 @@
       if (!Array.isArray(data)) {
         throw new Error('JSON 根节点必须为数组');
       }
+      let coversList = [];
+      if (coversRes && coversRes.ok) {
+        try {
+          const parsedCovers = await coversRes.json();
+          if (Array.isArray(parsedCovers)) coversList = parsedCovers;
+        } catch (_) {}
+      }
       state.raw = data;
-      state.items = hydrateItems(data);
+      state.items = attachCovers(hydrateItems(data), coversList);
 
       // Re-run migration/cleanup once valid IDs are known
       const validIds = new Set(state.items.map((it) => it['编号']));
@@ -2447,6 +2769,14 @@
       state.favOnly = e.target.checked;
       applyFiltersAndRender();
     });
+
+    if (els.settingBlurNsfw) {
+      els.settingBlurNsfw.addEventListener('change', (e) => {
+        saveBlurNsfwPref(e.target.checked);
+        syncAllNsfwMasks();
+        showToast(state.blurNsfw ? '已开启成人向封面默认模糊保护' : '已关闭成人向封面默认模糊保护');
+      });
+    }
 
     els.sortSelect.addEventListener('change', (e) => {
       state.sort = e.target.value;
@@ -2592,6 +2922,7 @@
     els.filterTag = $('filter-tag');
     els.filterDecade = $('filter-decade');
     els.filterFavOnly = $('filter-fav-only');
+    els.settingBlurNsfw = $('setting-blur-nsfw');
     els.favOnlyCount = $('fav-only-count');
     els.filterWatchStatus = $('filter-watch-status');
     els.exportUserBtn = $('export-user-btn');
@@ -2645,6 +2976,7 @@
     els.drawerPos = $('drawer-pos');
     els.drawerCloseBtn = $('drawer-close-btn');
     els.detailCover = $('detail-cover');
+    els.detailCoverSource = $('detail-cover-source');
     els.detailCoverChar = $('detail-cover-char');
     els.detailCoverCode = $('detail-cover-code');
     els.detailTitle = $('detail-title');
@@ -2660,6 +2992,7 @@
   function init() {
     cacheElements();
     loadTheme();
+    loadDisplayPrefs();
     loadUserState();
     loadRecentSearches();
     readUrlParams();
@@ -2694,6 +3027,9 @@
     buildRecommendations,
     buildCollectionReport,
     hydrateItems,
+    attachCovers,
+    isNsfwCover,
+    shouldBlurCover,
     matchesCriteria,
     sortItems,
     buildTimelineGroups,

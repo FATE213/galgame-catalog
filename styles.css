@@ -1684,6 +1684,320 @@ html[data-theme="light"] mark.search-hl {
   outline-offset: 2px;
 }
 
+/* v3 Cover Art, Thumbnails, Source Badge & NSFW Protection */
+.card-cover {
+  height: auto;
+  aspect-ratio: 16 / 10;
+}
+
+.card-cover.has-img .cover-monogram {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.card-cover.has-img::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(11, 14, 26, 0.08) 0%, rgba(11, 14, 26, 0.58) 100%);
+  pointer-events: none;
+}
+
+.card-cover .cover-top-right {
+  z-index: 2;
+}
+
+.card-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
+}
+
+.card-cover.has-img .card-cover-img {
+  opacity: 1;
+}
+
+.work-card:hover .card-cover.has-img:not(.is-nsfw-blurred) .card-cover-img {
+  transform: scale(1.03);
+}
+
+.detail-cover {
+  position: relative;
+  height: 220px;
+  overflow: hidden;
+}
+
+.detail-cover.has-img .detail-cover-char,
+.detail-cover.has-img .detail-cover-code {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.detail-cover-backdrop {
+  position: absolute;
+  inset: -12px;
+  width: calc(100% + 24px);
+  height: calc(100% + 24px);
+  object-fit: cover;
+  filter: blur(18px) brightness(0.45);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 0.22s ease;
+}
+
+.detail-cover.has-img .detail-cover-backdrop {
+  opacity: 1;
+}
+
+.detail-cover-img {
+  position: absolute;
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+  object-fit: contain;
+  object-position: center;
+  z-index: 1;
+  border-radius: var(--radius-sm);
+  opacity: 0;
+  transition: opacity 0.22s ease, filter 0.25s ease;
+}
+
+.detail-cover.has-img .detail-cover-img {
+  opacity: 1;
+}
+
+.detail-cover-source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.detail-cover-source-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.site-footer {
+  padding: 18px 0 32px;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+.site-footer a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.site-footer a:hover {
+  text-decoration: underline;
+}
+
+.cover-source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-soft);
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.cover-source-link:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* NSFW Blur & Full-Cover Mask */
+.is-nsfw-blurred .card-cover-img,
+.is-nsfw-blurred .detail-cover-img,
+.is-nsfw-blurred .table-thumb-img,
+.is-nsfw-blurred .timeline-thumb-img {
+  filter: blur(22px) scale(1.12);
+}
+
+.nsfw-cover-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px;
+  border: 0;
+  background: rgba(11, 14, 26, 0.90);
+  backdrop-filter: blur(18px);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.nsfw-cover-mask:hover {
+  background: rgba(17, 22, 41, 0.95);
+}
+
+.nsfw-cover-mask:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.nsfw-mask-sub {
+  font-size: 11px;
+  font-weight: 500;
+  color: #f472b6;
+}
+
+.nsfw-rehide-btn {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-soft);
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.nsfw-rehide-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Table Thumbnails */
+.table-thumb {
+  position: relative;
+  width: 44px;
+  height: 58px;
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+  flex: none;
+}
+
+.table-thumb-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.table-thumb.has-img .table-thumb-img {
+  opacity: 1;
+}
+
+.table-thumb.has-img .table-thumb-char {
+  opacity: 0;
+}
+
+.nsfw-thumb-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 14, 26, 0.92);
+  color: #f472b6;
+  font-size: 10px;
+  font-weight: 800;
+  border: 0;
+  cursor: pointer;
+}
+
+/* Timeline Thumbnails & Toggle */
+.timeline-banner-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.timeline-thumb-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.timeline-thumb {
+  position: relative;
+  width: 34px;
+  height: 46px;
+  border-radius: 5px;
+  overflow: hidden;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.timeline-thumb-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.timeline-thumb.has-img .timeline-thumb-img {
+  opacity: 1;
+}
+
+.timeline-thumb.has-img .timeline-thumb-char {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-cover-img,
+  .detail-cover-img,
+  .table-thumb-img,
+  .timeline-thumb-img {
+    transition: none;
+  }
+  .work-card:hover .card-cover.has-img:not(.is-nsfw-blurred) .card-cover-img {
+    transform: none;
+  }
+}
+
 @media (max-width: 960px) {
   .vendor-kpis,
   .report-kpis {

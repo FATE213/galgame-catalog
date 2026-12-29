@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#151b2e" />
-  <meta name="description" content="Galgame 动画化大全个人收藏检索站（v2 支持离线 PWA、深链分享、厂商专题、猜你想看与收藏报告）" />
+  <meta name="description" content="Galgame 动画化大全个人收藏检索站（v3 外链封面、成人向模糊保护、离线 PWA、深链分享、厂商专题、猜你想看与收藏报告）" />
   <title>Galgame 动画化大全 · 个人收藏检索站</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
@@ -129,10 +129,14 @@
         <div class="filter-divider"></div>
 
         <div class="filter-group">
-          <span class="filter-label">个人记录筛选</span>
+          <span class="filter-label">个人记录与显示设置</span>
           <label class="checkbox-row">
             <input type="checkbox" id="filter-fav-only" aria-label="只看已收藏作品" />
             <span>只看收藏 (<span id="fav-only-count">0</span>)</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="setting-blur-nsfw" checked aria-label="模糊成人向封面" />
+            <span>模糊成人向封面</span>
           </label>
           <select id="filter-watch-status" class="filter-select" aria-label="按观看状态筛选"></select>
         </div>
@@ -213,6 +217,7 @@
           <table class="catalog-table">
             <thead>
               <tr>
+                <th>封面</th>
                 <th>编号</th>
                 <th>作品（中/日/英）</th>
                 <th>原作厂商</th>
@@ -345,6 +350,10 @@
     </section>
   </main>
 
+  <footer class="site-footer container">
+    <span>纯静态目录 · 145 部作品文字索引 · 封面图外链引用自 <a href="https://bgm.tv" target="_blank" rel="noopener noreferrer">Bangumi</a> 与 <a href="https://vndb.org" target="_blank" rel="noopener noreferrer">VNDB</a> 公开 API，未存储版权图片；成人向封面默认模糊保护。</span>
+  </footer>
+
   <div id="detail-backdrop" class="drawer-backdrop" hidden></div>
   <aside id="detail-drawer" class="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="detail-title" hidden>
     <div class="drawer-header">
@@ -369,6 +378,7 @@
         <span id="detail-cover-char" class="detail-cover-char">K</span>
         <span id="detail-cover-code" class="detail-cover-code">#001</span>
       </div>
+      <div id="detail-cover-source" class="detail-cover-source"></div>
 
       <h2 id="detail-title" class="detail-title">—</h2>
       <p id="detail-subtitles" class="detail-subtitles">—</p>

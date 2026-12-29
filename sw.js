@@ -1,12 +1,17 @@
 'use strict';
 
-const CACHE_VERSION = 'galgame-catalog-v2.0.0';
+const CACHE_VERSION = 'galgame-catalog-v3.0.0';
+const COVER_CACHE = 'galgame-covers-v3';
+const MAX_COVER_CACHE = 80;
+const COVER_HOSTS = new Set(['lain.bgm.tv', 't.vndb.org']);
+
 const SHELL_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './galgame-catalog-data.json',
+  './covers.json',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',
@@ -40,15 +45,46 @@ self.addEventListener('message', (event) => {
   }
 });
 
+async function putBoundedCoverCache(req, res) {
+  try {
+    const cache = await caches.open(COVER_CACHE);
+    await cache.put(req, res);
+    const keys = await cache.keys();
+    if (keys.length > MAX_COVER_CACHE) {
+      const overflow = keys.length - MAX_COVER_CACHE;
+      for (let i = 0; i < overflow; i += 1) {
+        await cache.delete(keys[i]);
+      }
+    }
+  } catch (_) {}
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+
+  // Bounded runtime cache for external Bangumi / VNDB cover images (never pre-cached)
+  if (COVER_HOSTS.has(url.hostname)) {
+    event.respondWith(
+      caches.open(COVER_CACHE).then((cache) =>
+        cache.match(req).then((cached) => {
+          if (cached) return cached;
+          return fetch(req).then((res) => {
+            if (res && (res.ok || res.type === 'opaque')) {
+              putBoundedCoverCache(req, res.clone());
+            }
+            return res;
+          });
+        }),
+      ),
+    );
+    return;
+  }
+
   if (url.origin !== self.location.origin) return;
 
-  // Navigational requests (including deep links like ?id=001 or ?tab=vendor):
-  // Try network first, fall back to cached index.html for full offline support.
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
@@ -64,8 +100,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Data JSON: network-first so updates propagate online, cache fallback offline.
-  if (url.pathname.endsWith('/galgame-catalog-data.json')) {
+  if (url.pathname.endsWith('/galgame-catalog-data.json') || url.pathname.endsWith('/covers.json')) {
     event.respondWith(
       fetch(req)
         .then((res) => {
@@ -80,7 +115,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static shell & icons: cache-first, updating cache in background.
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;

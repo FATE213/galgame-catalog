@@ -1,6 +1,6 @@
-# Galgame 动画化大全 · 静态检索站点（v2）
+# Galgame 动画化大全 · 静态检索站点（v3）
 
-面向个人收藏与检索的纯静态 PWA 应用（HTML + CSS + 原生 JavaScript），零构建步骤、零后端依赖、直接读取同目录 `galgame-catalog-data.json`（共 145 条记录：001–145，正表 135 条 + 附录待观察 10 条，原作厂商 71 家）。
+面向个人收藏与检索的纯静态 PWA 应用（HTML + CSS + 原生 JavaScript），零构建步骤、零后端依赖、直接读取同目录 `galgame-catalog-data.json`（共 145 条记录：001–145，正表 135 条 + 附录待观察 10 条，原作厂商 71 家）与 `covers.json`（外链封面索引）。
 
 线上地址：https://fate213.github.io/galgame-catalog/
 
@@ -8,20 +8,29 @@
 
 ```text
 galgame-catalog/
-├── index.html                  # 页面结构、PWA 清单挂载、各视图与详情抽屉
-├── styles.css                  # 深浅主题变量、吸顶工具栏、卡片占位封面、时间线与报告样式
-├── app.js                      # 核心检索/筛选/推荐/厂商专题/收藏报告/PWA 注册逻辑
-├── sw.js                       # Service Worker（页面外壳与 JSON 离线缓存 + 更新提示）
+├── index.html                  # 页面结构、PWA 清单挂载、成人向保护开关与各视图
+├── styles.css                  # 深浅主题变量、吸顶工具栏、外链封面与模糊遮罩样式
+├── app.js                      # 核心检索/筛选/推荐/厂商专题/收藏报告/封面渲染/PWA 逻辑
+├── sw.js                       # Service Worker（外壳与 JSON 预缓存 + 外链封面限额运行时缓存）
 ├── manifest.webmanifest        # PWA 应用清单（适配 GitHub Pages 子路径）
 ├── icons/                      # 自绘无版权矢量与 PNG 图标（icon.svg / 192 / 512）
-├── galgame-catalog-data.json   # 唯一数据源（145 条原始 JSON）
-├── scripts/validate-data.js    # 数据完整性只读校验脚本
-├── tests/catalog.test.js       # 逻辑与 v2 新特性自动化测试套件
-├── CHANGELOG.md                # v1 -> v2 变更日志
-└── README.md                   # 本地运行、PWA 安装与部署说明
+├── galgame-catalog-data.json   # 唯一目录数据源（145 条原始 JSON，未改写）
+├── covers.json                 # 外链封面映射表（仅存 Bangumi/VNDB 远程 URL 与置信度）
+├── cover-audit-report.md       # 145 条作品封面匹配明细与未匹配留空审计表
+├── scripts/
+│   ├── validate-data.js        # 数据完整性只读校验脚本
+│   └── fetch-covers.mjs        # 无依赖封面匹配脚本（Bangumi 主源 + VNDB 兜底）
+├── tests/catalog.test.js       # 核心逻辑与 v2/v3 特性自动化测试套件（14 项）
+├── CHANGELOG.md                # v1 -> v2 -> v3 变更日志
+└── README.md                   # 本地运行、封面脚本、PWA 安装与部署说明
 ```
 
-## v2 核心功能
+## v3 封面与核心功能
+
+- **外链封面体系（零本地版权图）**：`covers.json` 仅保存来自 Bangumi 番组计划（动画主源）与 VNDB（原作兜底及附录作品）的公开 API 封面 URL、条目 ID、来源页链接、VNDB `sexual` 分级与匹配置信度；前端通过 `loading="lazy"` 与 `referrerpolicy="no-referrer"` 按需加载，无封面或加载失败时无缝回退至渐变首字占位，不产生破图或布局跳动。
+- **全视图封面联动**：卡片网格、表格首列缩略图、详情抽屉大图（含背景模糊衬底与可点击的 Bangumi/VNDB 来源徽章）、时间线可选「显示小封面」开关，以及厂商专题/「猜你想看」卡片均同步展示。
+- **成人向封面保护**：对 VNDB `image.sexual >= 1` 及第 16 章（成人向独立索引）作品封面默认应用高强度模糊与「成人向封面，点击显示」全遮罩；支持点击单张解锁、详情页重新遮盖，左侧「模糊成人向封面」全局开关默认开启并由 `localStorage` 记住。
+- **PWA 离线兼容**：Service Worker 仅预缓存页面外壳与本地 JSON，不预缓存 145 张外链封面（使用独立运行期缓存 `galgame-covers-v3` 且上限 80 张）；断网时未缓存封面自动回退占位图，核心检索完全可用。
 
 - **多视图检索**：卡片 / 表格 / 年份时间线三视图，支持按章节（21 组）、厂商、形式、类型、标签、年代、是否附录及个人收藏状态叠加筛选。
 - **搜索体验升级**：三语标题模糊搜索（`/` 快捷键聚焦），命中关键词高亮、轻微拼写容错（编辑距离匹配）、最近搜索历史（`localStorage`）与热门标签快捷 chips。
@@ -61,8 +70,25 @@ npx serve .
 2. **手机端安装**：
    - Android Chrome / Edge：浏览器菜单 →「添加到主屏幕」或「安装应用」。
    - iOS Safari：点击底部分享按钮 →「添加到主屏幕」。
-3. **离线缓存机制**：首次访问时 Service Worker（`./sw.js`）会自动预缓存页面外壳、`galgame-catalog-data.json` 与图标；断网后可直接打开页面、执行检索、筛选、查看时间线/厂商专题及使用本地收藏功能（外部数据库跳转需联网）。
+3. **离线缓存机制**：首次访问时 Service Worker（`./sw.js`）会自动预缓存页面外壳、`galgame-catalog-data.json`、`covers.json` 与图标；不预缓存 145 张外链封面图，仅对已浏览的 Bangumi/VNDB 封面保留上限 80 张的运行时缓存。断网后可直接打开页面、执行检索、筛选、查看时间线/厂商专题及使用本地收藏功能，未缓存封面自动回退为渐变首字占位。
 4. **版本更新**：当线上发布新版本后，页面顶部会显示「有新版本，点击刷新」横幅，点击后立即激活新缓存并重载。
+
+## 封面匹配脚本用法（`scripts/fetch-covers.mjs`）
+
+脚本仅使用 Node.js 内置 `fetch`（建议 Node 18+），无任何第三方依赖：
+
+- **主来源**：Bangumi `POST https://api.bgm.tv/v0/search/subjects`（`type: [2]` 动画）
+- **兜底来源**：VNDB `POST https://api.vndb.org/kana/vn`（常规匹配不到或附录未动画化作品使用）
+- **打分与留空策略**：综合标题精确/归一化匹配度、年份差（Bangumi 对比「动画首播」、VNDB 对比「原作首发」）、厂商命中进行评分；低置信度条目自动留空不硬凑，并输出至 `cover-audit-report.md` 供人工核对。
+- **礼仪与断点续跑**：内置并发限流、指数退避重试，并将 API 查询结果缓存于本地临时文件 `scripts/.cover-cache.json`，重复运行自动跳过已缓存请求并生成稳定一致的 `covers.json`。
+
+```bash
+cd galgame-catalog
+# 如在代理环境下运行，请启用 Node 代理环境变量（Node 22+/24+）：
+# PowerShell:
+# $env:HTTP_PROXY="http://127.0.0.1:7897"; $env:HTTPS_PROXY="http://127.0.0.1:7897"; $env:NODE_USE_ENV_PROXY="1"
+node scripts/fetch-covers.mjs
+```
 
 ## 部署到 GitHub Pages
 
@@ -79,7 +105,7 @@ cd galgame-catalog
 # 只读校验 galgame-catalog-data.json 完整性与格式规范
 node scripts/validate-data.js
 
-# 运行全套单元测试（搜索、筛选、排序、备份、推荐、深链、迁移、厂商统计）
+# 运行全套单元测试（14 项：搜索/筛选/排序/备份/推荐/深链/迁移/厂商统计/封面回退与成人向保护）
 node --test tests/catalog.test.js
 ```
 
