@@ -627,7 +627,7 @@
     for (const opt of options) {
       const el = document.createElement('option');
       el.value = opt.value;
-      el.textContent = `${opt.label} (${opt.count})`;
+      el.textContent = `${opt.label}（${opt.count} 部）`;
       selectEl.appendChild(el);
     }
     selectEl.value = currentVal;
@@ -777,7 +777,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `quick-chip${state.tag === tag ? ' is-active' : ''}`;
-      btn.textContent = `${tag} (${count})`;
+      btn.textContent = `${tag}（${count} 部）`;
       btn.setAttribute('aria-label', `快捷筛选标签 ${tag}`);
       btn.setAttribute('aria-pressed', String(state.tag === tag));
       btn.addEventListener('click', () => {
@@ -2426,7 +2426,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'bar-row';
-      btn.title = `点击查看：${label} (${count})`;
+      btn.title = `点击查看：${label}（${count} 部）`;
       btn.setAttribute('aria-label', `筛选 ${label}，共 ${count} 条`);
 
       const lbl = document.createElement('span');
