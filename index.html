@@ -82,7 +82,7 @@
         <div class="hero-metrics" aria-label="馆藏总览">
           <div class="hero-metric">
             <strong class="hero-metric-num" id="stat-total">—</strong>
-            <span class="hero-metric-lbl">部收录 (<span id="stat-main">—</span> 正表 / <span id="stat-appendix">—</span> 附录)</span>
+            <span class="hero-metric-lbl">部收录 · 正表 <span id="stat-main">—</span> / 附录 <span id="stat-appendix">—</span></span>
           </div>
           <div class="hero-metric-sep" aria-hidden="true"></div>
           <div class="hero-metric">
@@ -162,7 +162,7 @@
           <span class="filter-label">个人记录与显示设置</span>
           <label class="checkbox-row">
             <input type="checkbox" id="filter-fav-only" aria-label="只看已收藏作品" />
-            <span>只看收藏 (<span id="fav-only-count">0</span>)</span>
+            <span>只看收藏（<span id="fav-only-count">0</span> 部）</span>
           </label>
           <label class="checkbox-row">
             <input type="checkbox" id="setting-blur-nsfw" checked aria-label="模糊成人向封面" />
@@ -196,7 +196,7 @@
               type="search"
               id="search-input"
               class="search-input"
-              placeholder="搜索中/日/英标题、厂商、标签、编号（按 / 聚焦，支持轻微拼写容错）"
+              placeholder="搜索标题 / 厂商 / 标签 / 编号"
               autocomplete="off"
               aria-label="搜索作品"
             />

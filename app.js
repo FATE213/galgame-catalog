@@ -1467,7 +1467,7 @@
 
     const total = state.items.length;
     const shown = state.filtered.length;
-    els.resultSummary.textContent = `显示 ${shown} / ${total} 条记录`;
+    els.resultSummary.textContent = `显示 ${shown} / ${total} 部作品`;
     if (els.skeletonGrid) els.skeletonGrid.hidden = true;
 
     const isEmpty = shown === 0;
@@ -2001,7 +2001,7 @@
           item,
           score,
           reason: topTag
-            ? `热门标签精选：「${topTag}」系高人气代表作（全库 ${topFreq} 部）`
+            ? `热门标签精选 ·「${topTag}」系（${topFreq} 部）`
             : '全库精选推荐作品',
         };
       });
@@ -2388,6 +2388,8 @@
     const validTabs = new Set(['catalog', 'recommend', 'report', 'stats', 'vendor']);
     state.tab = validTabs.has(tabName) ? tabName : 'catalog';
 
+    const hero = document.querySelector('.hero-banner');
+    if (hero) hero.hidden = state.tab !== 'catalog';
     els.catalogView.hidden = state.tab !== 'catalog';
     els.vendorView.hidden = state.tab !== 'vendor';
     els.recommendView.hidden = state.tab !== 'recommend';
@@ -2442,7 +2444,7 @@
 
       const num = document.createElement('span');
       num.className = 'bar-count';
-      num.textContent = String(count);
+      num.textContent = `${count} 部`;
 
       btn.append(lbl, track, num);
       btn.addEventListener('click', () => {

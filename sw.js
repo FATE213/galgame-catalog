@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'galgame-catalog-v4.0.5';
+const CACHE_VERSION = 'galgame-catalog-v4.0.6';
 const COVER_CACHE = 'galgame-covers-v4';
 const MAX_COVER_CACHE = 80;
 const COVER_HOSTS = new Set(['lain.bgm.tv', 't.vndb.org']);
