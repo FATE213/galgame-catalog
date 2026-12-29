@@ -2,20 +2,14 @@
 
 - 生成时间：2026-12-29T06:38:42.005Z
 - 总条目数：145
-- 成功匹配：140 / 145（覆盖率 **96.6%**）
-  - Bangumi（动画封面）：113 条
-  - VNDB（原作游戏封面）：27 条
-- 未匹配 / 留空：5 条
+- 成功匹配：145 / 145（覆盖率 **100%**，含 5 条人工核对补齐，见 scripts/cover-overrides.json）
+  - Bangumi（动画封面）：116 条
+  - VNDB（原作游戏封面）：29 条
+- 未匹配 / 留空：0 条
 
 ## 未匹配 / 低置信度留空清单
 
-| 编号 | 作品 | 原作/动画年份 | 最高候选与原因 | 置信度 |
-| :--- | :--- | :--- | :--- | :--- |
-| 049 | 空之境界／空の境界／The Garden of Sinners | 2001 / 2007 | 候选置信度过低: 剧场版 空之境界 未来福音 (bangumi) | 27 |
-| 071 | Gift ～eternal rainbow～／ギフト／Gift: Eternal Rainbow | 2005 / 2006 | 候选置信度过低: 礼物加减式 (bangumi) | 22 |
-| 144 | 兰斯 01 寻找小光／ランス01 光をもとめて／Rance 01 | 1989 / 2014 | 候选置信度过低: Rance 01 - Hikari o Motomete - (vndb) | 35 |
-| 120 | Tayutama -Kiss on my Deity-／タユタマ／Tayutama | 2008 / 2009 | 候选置信度过低: 游魂 -Kiss on my Deity- (bangumi) | 0 |
-| 123 | Welcome to Pia Carrot!／ピアキャロットへようこそ!!／Pia Carrot | 1996 / 1997 | 候选置信度过低: Pia Carrot G.P. FD (vndb) | 43 |
+全部条目均已匹配成功（049、071、120、123、144 为人工核对补齐）。
 
 ## 全表封面匹配明细（145 条）
 
@@ -71,7 +65,7 @@
 | 046 | 魔法少女☆伊莉雅 | bangumi | Fate/kaleid liner 魔法少女☆伊莉雅 | 2013 | null | 75 | [43951](https://bgm.tv/subject/43951) |
 | 047 | 真月谭 月姬 | bangumi | 真月谭月姬 | 2003 | null | 100 | [1899](https://bgm.tv/subject/1899) |
 | 048 | Carnival Phantasm | bangumi | 幻想嘉年华 | 2011 | null | 100 | [18882](https://bgm.tv/subject/18882) |
-| 049 | 空之境界 | — | 候选置信度过低: 剧场版 空之境界 未来福音 (bangumi) | 2013 | null | 27 | — |
+| 049 | 空之境界 | bangumi | 劇場版 空の境界 第一章 俯瞰風景 | 2007 | null | 100（人工） | [233](https://bgm.tv/subject/233) |
 | 130 | Phantom of Inferno | bangumi | 幻灵镇魂曲 | 2009 | null | 93 | [1426](https://bgm.tv/subject/1426) |
 | 131 | 魔法使之夜 | bangumi | 魔法使之夜 | 2026 | null | 100 | [362551](https://bgm.tv/subject/362551) |
 | 132 | Fate/strange Fake | bangumi | Fate/strange Fake | 2026 | null | 93 | [443831](https://bgm.tv/subject/443831) |
@@ -96,7 +90,7 @@
 | 068 | Princess Lover! | bangumi | 公主恋人！ | 2009 | null | 100 | [1757](https://bgm.tv/subject/1757) |
 | 069 | Walkure Romanze | bangumi | 少女骑士物语 | 2013 | null | 100 | [76210](https://bgm.tv/subject/76210) |
 | 070 | 纯白交响曲 | bangumi | 纯白交响曲 | 2011 | null | 90 | [12557](https://bgm.tv/subject/12557) |
-| 071 | Gift ～eternal rainbow～ | — | 候选置信度过低: 礼物加减式 (bangumi) | 2018 | null | 22 | — |
+| 071 | Gift ～eternal rainbow～ | bangumi | Gift ～ギフト～ eternal rainbow | 2006 | null | 100（人工） | [4240](https://bgm.tv/subject/4240) |
 | 072 | Canvas 2 | bangumi | 七彩的素描 | 2005 | null | 85 | [4021](https://bgm.tv/subject/4021) |
 | 133 | 恋爱与选举与巧克力 | bangumi | 恋爱与选举与巧克力 | 2012 | null | 100 | [27236](https://bgm.tv/subject/27236) |
 | 134 | 苍之彼方的四重奏 | bangumi | 苍之彼方的四重奏 | 2016 | null | 100 | [117601](https://bgm.tv/subject/117601) |
@@ -149,11 +143,11 @@
 | 110 | 鬼作 | bangumi | 鬼作 | 2002 | null | 90 | [69436](https://bgm.tv/subject/69436) |
 | 111 | 黑兽 | vndb | Kuroinu ~Kedakaki Seijo wa Hakudaku ni Somaru~ | 2010 | 2 | 78 | [v3706](https://vndb.org/v3706) |
 | 112 | 对魔忍阿莎姬 | vndb | Taimanin Asagi | 2005 | 0.8 | 100 | [v731](https://vndb.org/v731) |
-| 144 | 兰斯 01 寻找小光 | — | 候选置信度过低: Rance 01 - Hikari o Motomete - (vndb) | 2013 | null | 35 | — |
+| 144 | 兰斯 01 寻找小光 | vndb | Rance 01 - Hikari o Motomete - | 2013 | 0 | 100（人工） | [v14022](https://vndb.org/v14022) |
 | 113 | BALDR FORCE | bangumi | 机甲战记 | 2006 | null | 85 | [3843](https://bgm.tv/subject/3843) |
 | 145 | 青空下的约定 | bangumi | 青空下的约定 | 2007 | null | 90 | [9732](https://bgm.tv/subject/9732) |
-| 120 | Tayutama -Kiss on my Deity- | — | 候选置信度过低: 游魂 -Kiss on my Deity- (bangumi) | — | null | 0 | — |
-| 123 | Welcome to Pia Carrot! | — | 候选置信度过低: Pia Carrot G.P. FD (vndb) | 2008 | null | 43 | — |
+| 120 | Tayutama -Kiss on my Deity- | bangumi | タユタマ -Kiss on my Deity- | 2009 | null | 100（人工） | [1605](https://bgm.tv/subject/1605) |
+| 123 | Welcome to Pia Carrot! | vndb | Pia♥Carrot e Youkoso!! | 1996 | 0 | 100（人工） | [v169](https://vndb.org/v169) |
 | 125 | NEKOPARA | bangumi | NEKOPARA OVA | 2017 | null | 95 | [186394](https://bgm.tv/subject/186394) |
 | 126 | NEKOPARA Extra | bangumi | NEKOPARA | 2020 | null | 75 | [270274](https://bgm.tv/subject/270274) |
 | 040 | ANONYMOUS;CODE | vndb | ANONYMOUS;CODE | 2022 | 0 | 90 | [v17101](https://vndb.org/v17101) |

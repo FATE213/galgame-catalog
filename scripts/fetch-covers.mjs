@@ -14,6 +14,7 @@ const DATA_PATH = path.join(ROOT_DIR, 'galgame-catalog-data.json');
 const COVERS_PATH = path.join(ROOT_DIR, 'covers.json');
 const REPORT_PATH = path.join(ROOT_DIR, 'cover-audit-report.md');
 const CACHE_PATH = path.join(__dirname, '.cover-cache.json');
+const OVERRIDES_PATH = path.join(__dirname, 'cover-overrides.json');
 
 const USER_AGENT = 'FATE213/galgame-catalog/3.0 (https://github.com/FATE213/galgame-catalog)';
 const REQUEST_DELAY_MS = 180;
@@ -487,6 +488,16 @@ async function main() {
 
   await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
   await fs.writeFile(CACHE_PATH, JSON.stringify(cache), 'utf-8');
+
+  // Apply manual overrides (hand-verified matches the scorer missed)
+  try {
+    const overrides = JSON.parse(await fs.readFile(OVERRIDES_PATH, 'utf-8'));
+    const byId = new Map(overrides.map((o) => [o['编号'], o]));
+    for (let i = 0; i < covers.length; i++) {
+      const o = byId.get(covers[i]['编号']);
+      if (o) covers[i] = o;
+    }
+  } catch { /* no overrides file */ }
 
   await fs.writeFile(COVERS_PATH, JSON.stringify(covers, null, 2), 'utf-8');
 

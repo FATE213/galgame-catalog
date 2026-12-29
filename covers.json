@@ -551,14 +551,15 @@
   },
   {
     "编号": "049",
-    "cover_url": null,
-    "source": null,
-    "source_id": null,
-    "source_page_url": null,
+    "cover_url": "https://lain.bgm.tv/r/400/pic/cover/l/e1/65/233_x22mT.jpg",
+    "source": "bangumi",
+    "source_id": "233",
+    "source_page_url": "https://bgm.tv/subject/233",
     "sexual": null,
-    "confidence": 27,
-    "matched_title": "候选置信度过低: 剧场版 空之境界 未来福音 (bangumi)",
-    "matched_year": 2013
+    "confidence": 100,
+    "matched_title": "劇場版 空の境界 第一章 俯瞰風景",
+    "matched_year": 2007,
+    "manual": true
   },
   {
     "编号": "130",
@@ -826,14 +827,15 @@
   },
   {
     "编号": "071",
-    "cover_url": null,
-    "source": null,
-    "source_id": null,
-    "source_page_url": null,
+    "cover_url": "https://lain.bgm.tv/r/400/pic/cover/l/fd/27/4240_pA32F.jpg",
+    "source": "bangumi",
+    "source_id": "4240",
+    "source_page_url": "https://bgm.tv/subject/4240",
     "sexual": null,
-    "confidence": 22,
-    "matched_title": "候选置信度过低: 礼物加减式 (bangumi)",
-    "matched_year": 2018
+    "confidence": 100,
+    "matched_title": "Gift ～ギフト～ eternal rainbow",
+    "matched_year": 2006,
+    "manual": true
   },
   {
     "编号": "072",
@@ -1409,14 +1411,15 @@
   },
   {
     "编号": "144",
-    "cover_url": null,
-    "source": null,
-    "source_id": null,
-    "source_page_url": null,
-    "sexual": null,
-    "confidence": 35,
-    "matched_title": "候选置信度过低: Rance 01 - Hikari o Motomete - (vndb)",
-    "matched_year": 2013
+    "cover_url": "https://t.vndb.org/cv/16/95816.jpg",
+    "source": "vndb",
+    "source_id": "v14022",
+    "source_page_url": "https://vndb.org/v14022",
+    "sexual": 0,
+    "confidence": 100,
+    "matched_title": "Rance 01 - Hikari o Motomete -",
+    "matched_year": 2013,
+    "manual": true
   },
   {
     "编号": "113",
@@ -1442,25 +1445,27 @@
   },
   {
     "编号": "120",
-    "cover_url": null,
-    "source": null,
-    "source_id": null,
-    "source_page_url": null,
+    "cover_url": "https://lain.bgm.tv/r/400/pic/cover/l/f1/8a/1605_Y8zYa.jpg",
+    "source": "bangumi",
+    "source_id": "1605",
+    "source_page_url": "https://bgm.tv/subject/1605",
     "sexual": null,
-    "confidence": 0,
-    "matched_title": "候选置信度过低: 游魂 -Kiss on my Deity- (bangumi)",
-    "matched_year": null
+    "confidence": 100,
+    "matched_title": "タユタマ -Kiss on my Deity-",
+    "matched_year": 2009,
+    "manual": true
   },
   {
     "编号": "123",
-    "cover_url": null,
-    "source": null,
-    "source_id": null,
-    "source_page_url": null,
-    "sexual": null,
-    "confidence": 43,
-    "matched_title": "候选置信度过低: Pia Carrot G.P. FD (vndb)",
-    "matched_year": 2008
+    "cover_url": "https://t.vndb.org/cv/01/86501.jpg",
+    "source": "vndb",
+    "source_id": "v169",
+    "source_page_url": "https://vndb.org/v169",
+    "sexual": 0,
+    "confidence": 100,
+    "matched_title": "Pia♥Carrot e Youkoso!! ~We've Been Waiting for You~",
+    "matched_year": 1996,
+    "manual": true
   },
   {
     "编号": "125",
