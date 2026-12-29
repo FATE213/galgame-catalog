@@ -514,3 +514,94 @@ test('v3 成人向封面检测、全局开关与单条解锁逻辑', () => {
   assert.equal(core.shouldBlurCover(bibleBlack, false, new Set()), false);
   assert.equal(core.shouldBlurCover(yakin, false, new Set()), false);
 });
+
+test('v5 synopses.json 结构完整性、清洗合规与全覆盖校验', () => {
+  const synPath = path.resolve(__dirname, '..', 'synopses.json');
+  assert.ok(fs.existsSync(synPath), 'synopses.json 必须存在');
+  const synopses = JSON.parse(fs.readFileSync(synPath, 'utf-8'));
+  assert.ok(Array.isArray(synopses), 'synopses.json 根节点必须是数组');
+  assert.equal(synopses.length, 145, 'synopses.json 必须包含 145 条记录');
+
+  const expectedKeys = ['id', 'synopsis', 'source', 'source_id', 'source_url', 'lang'];
+  const seen = new Set();
+  const validIds = new Set(items.map((it) => it['编号']));
+
+  for (const row of synopses) {
+    for (const k of expectedKeys) {
+      assert.ok(Object.prototype.hasOwnProperty.call(row, k), `简介记录 ${row.id} 缺少字段 ${k}`);
+    }
+    assert.ok(validIds.has(row.id), `未知编号 ${row.id}`);
+    assert.ok(!seen.has(row.id), `重复编号 ${row.id}`);
+    seen.add(row.id);
+
+    if (row.synopsis !== null) {
+      assert.equal(typeof row.synopsis, 'string');
+      assert.ok(row.synopsis.trim().length > 0);
+      assert.ok(row.synopsis.length <= 360, `简介过长未合理截断: ${row.id} (${row.synopsis.length})`);
+      assert.ok(!/<\/?[a-z]+>/i.test(row.synopsis), `残留 HTML 标签: ${row.id}`);
+      assert.ok(!/\[\/?(?:url|spoiler|b|i|quote)\]/i.test(row.synopsis), `残留 BBCode: ${row.id}`);
+      assert.ok(row.source === 'bangumi' || row.source === 'vndb', `未知简介来源: ${row.source}`);
+      assert.ok(row.lang === 'zh' || row.lang === 'en', `未知语言标识: ${row.lang}`);
+      assert.ok(/^https:\/\//.test(row.source_url), `无效来源链接: ${row.source_url}`);
+    }
+  }
+  assert.equal(seen.size, 145);
+});
+
+test('v5 剧情简介挂载与搜索索引联动', () => {
+  const cloned = core.hydrateItems(rawData);
+  core.attachSynopses(cloned, null);
+  assert.equal(cloned[0]._synopsis, null);
+
+  core.attachSynopses(cloned, [
+    {
+      id: '041',
+      synopsis: '围绕七位魔术师与英灵争夺万能许愿机“圣杯”的故事。',
+      source: 'bangumi',
+      source_id: '290',
+      source_url: 'https://bgm.tv/subject/290',
+      lang: 'zh',
+    },
+    {
+      id: '114',
+      synopsis: 'Kadokura Kou investigates Gray Christmas inside a virtual battlefield.',
+      source: 'vndb',
+      source_id: 'v1913',
+      source_url: 'https://vndb.org/v1913',
+      lang: 'en',
+    },
+  ]);
+
+  const fate = cloned.find((x) => x['编号'] === '041');
+  const baldr = cloned.find((x) => x['编号'] === '114');
+  const air = cloned.find((x) => x['编号'] === '002');
+  assert.equal(fate._synopsis.source, 'bangumi');
+  assert.equal(air._synopsis, null);
+
+  // 搜索简介中的关键词能命中对应作品
+  const hitZh = core.filterItemsWithFuzzy(cloned, makeCriteria({ query: '英灵争夺万能许愿机' }), {
+    favorites: new Set(),
+    statuses: {},
+  });
+  assert.deepEqual(hitZh.items.map((x) => x['编号']), ['041']);
+
+  const hitEn = core.filterItemsWithFuzzy(cloned, makeCriteria({ query: 'Gray Christmas' }), {
+    favorites: new Set(),
+    statuses: {},
+  });
+  assert.ok(hitEn.items.some((x) => x['编号'] === '114'));
+});
+
+test('v5 居中详情浮层、回到顶部按钮与 PWA 缓存清单配置校验', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf-8');
+  const css = fs.readFileSync(path.resolve(__dirname, '..', 'styles.css'), 'utf-8');
+  const sw = fs.readFileSync(path.resolve(__dirname, '..', 'sw.js'), 'utf-8');
+
+  assert.ok(html.includes('id="back-to-top-btn"'), 'index.html 缺少回到顶部按钮');
+  assert.ok(html.includes('id="detail-synopsis-box"'), 'index.html 缺少剧情简介区块');
+  assert.ok(html.includes('class="detail-hero-grid"'), 'index.html 缺少分栏详情头图容器');
+  assert.ok(css.includes('transform: translate(-50%, -50%)'), 'styles.css 详情弹窗未居中');
+  assert.ok(css.includes('.back-to-top-btn'), 'styles.css 缺少回到顶部样式');
+  assert.ok(sw.includes('./synopses.json'), 'sw.js 未缓存 synopses.json');
+  assert.ok(sw.includes('galgame-catalog-v5.0.0'), 'sw.js 缓存版本号未升级至 v5');
+});

@@ -3,6 +3,7 @@
 
   const DATA_URL = './galgame-catalog-data.json';
   const COVERS_URL = './covers.json';
+  const SYNOPSES_URL = './synopses.json';
   const USER_STATE_KEY = 'galgame_catalog_user_state_v1';
   const LEGACY_KEYS = ['galgame_catalog_user_state', 'galgame_favorites', 'galgame_statuses'];
   const RECENT_SEARCH_KEY = 'galgame_catalog_recent_searches_v1';
@@ -286,6 +287,25 @@
     for (const item of items) {
       const cov = map.get(normalizeId(item['编号']));
       item._cover = cov && cov.cover_url ? cov : null;
+    }
+    return items;
+  }
+
+  function attachSynopses(items, synopsesList) {
+    const map = new Map();
+    if (Array.isArray(synopsesList)) {
+      for (const entry of synopsesList) {
+        if (!entry || typeof entry !== 'object') continue;
+        const nid = normalizeId(entry.id ?? entry['编号']);
+        if (nid) map.set(nid, entry);
+      }
+    }
+    for (const item of items) {
+      const syn = map.get(normalizeId(item['编号']));
+      const hasText = Boolean(syn && typeof syn.synopsis === 'string' && syn.synopsis.trim() !== '');
+      item._synopsis = hasText ? syn : null;
+      const base = item._baseSearchText !== undefined ? item._baseSearchText : item._searchText || '';
+      item._searchText = hasText ? `${base} ${syn.synopsis.trim().toLowerCase()}` : base;
     }
     return items;
   }
@@ -1693,6 +1713,26 @@
     els.detailSubtitles.textContent =
       item._title.subs.length > 0 ? item._title.subs.join(' ／ ') : '—';
 
+    if (els.detailSynopsisBox) {
+      const syn = item._synopsis;
+      if (syn && syn.synopsis) {
+        const srcName = syn.source === 'bangumi' ? 'Bangumi' : 'VNDB';
+        const langTag = syn.lang === 'en' ? ' (EN)' : '';
+        els.detailSynopsisText.textContent = syn.synopsis;
+        els.detailSynopsisSource.textContent = `简介来源：${srcName}${langTag} ↗`;
+        els.detailSynopsisSource.href = syn.source_url || '#';
+        els.detailSynopsisSource.setAttribute('aria-label', `前往 ${srcName} 查看《${item._title.zh}》简介来源页`);
+        els.detailSynopsisBox.hidden = false;
+      } else {
+        els.detailSynopsisText.textContent = '';
+        els.detailSynopsisBox.hidden = true;
+      }
+    }
+
+    if (els.drawerBody) {
+      els.drawerBody.scrollTop = 0;
+    }
+
     updateDrawerUserState(id);
     updateDrawerNav(id);
 
@@ -2639,6 +2679,8 @@
         _gradient: getCoverGradient(item),
         _monogram: getMonogram(title.zh),
         _cover: null,
+        _synopsis: null,
+        _baseSearchText: searchParts,
         _searchText: searchParts,
         _fuzzyTokens: Array.from(fuzzyTokens),
       };
@@ -2691,9 +2733,10 @@
   async function loadCatalogData() {
     els.loadError.hidden = true;
     try {
-      const [res, coversRes] = await Promise.all([
+      const [res, coversRes, synopsesRes] = await Promise.all([
         fetch(DATA_URL, { cache: 'no-store' }),
         fetch(COVERS_URL).catch(() => null),
+        fetch(SYNOPSES_URL).catch(() => null),
       ]);
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} ${res.statusText}`);
@@ -2709,8 +2752,15 @@
           if (Array.isArray(parsedCovers)) coversList = parsedCovers;
         } catch (_) {}
       }
+      let synopsesList = [];
+      if (synopsesRes && synopsesRes.ok) {
+        try {
+          const parsedSyn = await synopsesRes.json();
+          if (Array.isArray(parsedSyn)) synopsesList = parsedSyn;
+        } catch (_) {}
+      }
       state.raw = data;
-      state.items = attachCovers(hydrateItems(data), coversList);
+      state.items = attachSynopses(attachCovers(hydrateItems(data), coversList), synopsesList);
 
       // Re-run migration/cleanup once valid IDs are known
       const validIds = new Set(state.items.map((it) => it['编号']));
@@ -2928,12 +2978,29 @@
     els.closeMobileFilters.addEventListener('click', closeMobileFilters);
     els.mobileFilterBackdrop.addEventListener('click', closeMobileFilters);
 
-    if (els.siteHeader) {
+    if (els.siteHeader || els.backToTopBtn) {
       const onScroll = () => {
-        els.siteHeader.classList.toggle('is-scrolled', window.scrollY > 24);
+        const y = window.scrollY;
+        if (els.siteHeader) {
+          els.siteHeader.classList.toggle('is-scrolled', y > 24);
+        }
+        if (els.backToTopBtn) {
+          const showTop = y > 600;
+          els.backToTopBtn.hidden = !showTop;
+          els.backToTopBtn.classList.toggle('is-visible', showTop);
+        }
       };
       window.addEventListener('scroll', onScroll, { passive: true });
       onScroll();
+    }
+
+    if (els.backToTopBtn) {
+      els.backToTopBtn.addEventListener('click', () => {
+        const reduceMotion =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+      });
     }
 
     document.addEventListener('keydown', (e) => {
@@ -3058,6 +3125,11 @@
     els.chartTag = $('chart-tag');
     els.detailBackdrop = $('detail-backdrop');
     els.detailDrawer = $('detail-drawer');
+    els.drawerBody = els.detailDrawer ? els.detailDrawer.querySelector('.drawer-body') : null;
+    els.backToTopBtn = $('back-to-top-btn');
+    els.detailSynopsisBox = $('detail-synopsis-box');
+    els.detailSynopsisSource = $('detail-synopsis-source');
+    els.detailSynopsisText = $('detail-synopsis-text');
     els.detailId = $('detail-id');
     els.detailAppendixTag = $('detail-appendix-tag');
     els.drawerRandomBtn = $('drawer-random-btn');
@@ -3118,6 +3190,7 @@
     buildCollectionReport,
     hydrateItems,
     attachCovers,
+    attachSynopses,
     isNsfwCover,
     shouldBlurCover,
     matchesCriteria,

@@ -1,6 +1,6 @@
-# Galgame 动画化大全 · 静态检索站点（v4）
+# Galgame 动画化大全 · 静态检索站点（v5）
 
-面向个人收藏与检索的纯静态 PWA 应用（HTML + CSS + 原生 JavaScript），零构建步骤、零后端依赖、直接读取同目录 `galgame-catalog-data.json`（共 145 条记录：001–145，正表 135 条 + 附录待观察 10 条，原作厂商 71 家）与 `covers.json`（外链封面索引）。
+面向个人收藏与检索的纯静态 PWA 应用（HTML + CSS + 原生 JavaScript），零构建步骤、零后端依赖、直接读取同目录 `galgame-catalog-data.json`（共 145 条记录：001–145，正表 135 条 + 附录待观察 10 条，原作厂商 71 家）、`covers.json`（145 条外链封面映射）与 `synopses.json`（145 条剧情简介）。
 
 线上地址：https://fate213.github.io/galgame-catalog/
 
@@ -8,22 +8,32 @@
 
 ```text
 galgame-catalog/
-├── index.html                  # 页面结构、Hero 拼贴区、骨架屏、PWA 与移动端底部导航
-├── styles.css                  # v4 统一视觉变量系统、3:4 海报墙、微交互与深浅主题
-├── app.js                      # 核心检索/筛选/推荐/厂商专题/收藏报告/海报渲染/PWA 逻辑
-├── sw.js                       # Service Worker（v4.0.0 外壳预缓存 + 外链封面限额运行时缓存）
+├── index.html                  # 页面结构、Hero 拼贴区、居中详情浮层、回到顶部与移动端底部导航
+├── styles.css                  # 统一视觉变量系统、3:4 海报墙、居中详情卡、微交互与深浅主题
+├── app.js                      # 核心检索（含简介索引）/筛选/推荐/专题/报告/海报与详情逻辑
+├── sw.js                       # Service Worker（v5.0.0 外壳/JSON 预缓存 + 外链封面运行时缓存）
 ├── manifest.webmanifest        # PWA 应用清单（适配 GitHub Pages 子路径）
-├── icons/                      # 自绘无版权矢量与 PNG 图标（icon.svg / 192 / 512）
+├── icons/                      # 自绘无版权鲸鱼图标与 PNG 图标（icon.svg / 192 / 512）
 ├── galgame-catalog-data.json   # 唯一目录数据源（145 条原始 JSON，未改写）
-├── covers.json                 # 外链封面映射表（仅存 Bangumi/VNDB 远程 URL 与置信度）
-├── cover-audit-report.md       # 145 条作品封面匹配明细与未匹配留空审计表
+├── covers.json                 # 外链封面映射表（145/145 条远程 URL 与置信度）
+├── cover-audit-report.md       # 145 条作品封面匹配明细审计表
+├── synopses.json               # 145 条剧情简介映射表（Bangumi 中文 + VNDB 英文兜底）
+├── synopsis-audit-report.md    # 145 条剧情简介覆盖率、删节与抽查核对报告
 ├── scripts/
 │   ├── validate-data.js        # 数据完整性只读校验脚本
-│   └── fetch-covers.mjs        # 无依赖封面匹配脚本（Bangumi 主源 + VNDB 兜底）
-├── tests/catalog.test.js       # 核心逻辑与 v2/v3 特性自动化测试套件（14 项）
-├── CHANGELOG.md                # v1 -> v2 -> v3 变更日志
-└── README.md                   # 本地运行、封面脚本、PWA 安装与部署说明
+│   ├── cover-overrides.json    # 封面人工兜底覆盖表
+│   ├── fetch-covers.mjs        # 无依赖封面匹配脚本（Bangumi 主源 + VNDB 兜底）
+│   └── fetch-synopses.mjs      # 无依赖剧情简介抓取脚本（支持清洗/句末截断/成人向适度删节）
+├── tests/catalog.test.js       # 核心逻辑与 v2/v3/v5 自动化测试套件（17 项）
+├── CHANGELOG.md                # v1 -> v5 变更日志
+└── README.md                   # 本地运行、抓取脚本、PWA 安装与部署说明
 ```
+
+## v5 居中详情浮层、剧情简介与回到顶部
+
+- **居中浮层详情卡**：桌面端采用居中浮动卡片（最大宽 `740px`、最大高 `90vh`），四周透出毛玻璃背景下的海报墙；内部分为左竖版海报 + 右标题/收藏/观看状态/分享双栏头区，下方通栏呈现「剧情简介」、字段明细与外部检索；移动端改为底部升起的大圆角卡片，延续 `Esc`/遮罩点击/关闭按钮、`aria-modal`、焦点锁定及「上一条 / 下一条 / 再抽一部」操作。
+- **145 部作品剧情简介与搜索联动**：由 `scripts/fetch-synopses.mjs` 抓取 Bangumi `summary`（中文 116 部）与 VNDB `description`（英文兜底 29 部），去标签清洗并在句末自然截断，第 16 章条目过细描写做适度删节；详情页标注来源跳转链接，并将简介文本接入本地搜索索引。
+- **一键回到顶部**：右下角悬浮按钮在滚动超过 `600px` 后淡入显示（z-index 低于详情浮层、移动端避开底部导航栏），支持深浅双主题专属配色与 `prefers-reduced-motion` 直达滚动。
 
 ## v4 视觉美化与体验升级
 
@@ -77,17 +87,14 @@ npx serve .
 2. **手机端安装**：
    - Android Chrome / Edge：浏览器菜单 →「添加到主屏幕」或「安装应用」。
    - iOS Safari：点击底部分享按钮 →「添加到主屏幕」。
-3. **离线缓存机制**：首次访问时 Service Worker（`./sw.js`）会自动预缓存页面外壳、`galgame-catalog-data.json`、`covers.json` 与图标；不预缓存 145 张外链封面图，仅对已浏览的 Bangumi/VNDB 封面保留上限 80 张的运行时缓存。断网后可直接打开页面、执行检索、筛选、查看时间线/厂商专题及使用本地收藏功能，未缓存封面自动回退为渐变首字占位。
+3. **离线缓存机制**：首次访问时 Service Worker（`./sw.js`）会自动预缓存页面外壳、`galgame-catalog-data.json`、`covers.json`、`synopses.json` 与图标；不预缓存 145 张外链封面图，仅对已浏览的 Bangumi/VNDB 封面保留上限 80 张的运行时缓存。断网后可直接打开页面、执行检索、筛选、查看简介/时间线/厂商专题及使用本地收藏功能，未缓存封面自动回退为渐变首字占位。
 4. **版本更新**：当线上发布新版本后，页面顶部会显示「有新版本，点击刷新」横幅，点击后立即激活新缓存并重载。
 
-## 封面匹配脚本用法（`scripts/fetch-covers.mjs`）
+## 封面与简介抓取脚本用法
 
-脚本仅使用 Node.js 内置 `fetch`（建议 Node 18+），无任何第三方依赖：
+`scripts/fetch-covers.mjs` 与 `scripts/fetch-synopses.mjs` 均仅使用 Node.js 内置模块（建议 Node 18+），无第三方依赖：
 
-- **主来源**：Bangumi `POST https://api.bgm.tv/v0/search/subjects`（`type: [2]` 动画）
-- **兜底来源**：VNDB `POST https://api.vndb.org/kana/vn`（常规匹配不到或附录未动画化作品使用）
-- **打分与留空策略**：综合标题精确/归一化匹配度、年份差（Bangumi 对比「动画首播」、VNDB 对比「原作首发」）、厂商命中进行评分；低置信度条目自动留空不硬凑，并输出至 `cover-audit-report.md` 供人工核对。
-- **礼仪与断点续跑**：内置并发限流、指数退避重试，并将 API 查询结果缓存于本地临时文件 `scripts/.cover-cache.json`，重复运行自动跳过已缓存请求并生成稳定一致的 `covers.json`。
+- **简介来源与处理**：优先按 `covers.json` 中 Bangumi ID 拉取 `GET /v0/subjects/{id}` 中文 `summary`，无中文或 VNDB/附录条目自动回退 `POST https://api.vndb.org/kana/vn` 英文 `description`；自动去除 HTML/BBCode、在句末截断至约 300 字内，并对第 16 章过细表述做适度删节；断点缓存存于 `scripts/.synopsis-cache.json`，输出 `synopses.json` 与 `synopsis-audit-report.md`。
 
 ```bash
 cd galgame-catalog
@@ -95,6 +102,7 @@ cd galgame-catalog
 # PowerShell:
 # $env:HTTP_PROXY="http://127.0.0.1:7897"; $env:HTTPS_PROXY="http://127.0.0.1:7897"; $env:NODE_USE_ENV_PROXY="1"
 node scripts/fetch-covers.mjs
+node scripts/fetch-synopses.mjs
 ```
 
 ## 部署到 GitHub Pages
@@ -112,7 +120,7 @@ cd galgame-catalog
 # 只读校验 galgame-catalog-data.json 完整性与格式规范
 node scripts/validate-data.js
 
-# 运行全套单元测试（14 项：搜索/筛选/排序/备份/推荐/深链/迁移/厂商统计/封面回退与成人向保护）
+# 运行全套单元测试（17 项：含搜索/筛选/排序/备份/推荐/深链/迁移/封面/简介/回到顶部/PWA）
 node --test tests/catalog.test.js
 ```
 

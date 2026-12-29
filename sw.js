@@ -1,7 +1,7 @@
 'use strict';
 
-const CACHE_VERSION = 'galgame-catalog-v4.0.7';
-const COVER_CACHE = 'galgame-covers-v4';
+const CACHE_VERSION = 'galgame-catalog-v5.0.0';
+const COVER_CACHE = 'galgame-covers-v5';
 const MAX_COVER_CACHE = 80;
 const COVER_HOSTS = new Set(['lain.bgm.tv', 't.vndb.org']);
 
@@ -12,6 +12,7 @@ const SHELL_ASSETS = [
   './app.js',
   './galgame-catalog-data.json',
   './covers.json',
+  './synopses.json',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',
@@ -100,7 +101,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.endsWith('/galgame-catalog-data.json') || url.pathname.endsWith('/covers.json')) {
+  if (
+    url.pathname.endsWith('/galgame-catalog-data.json') ||
+    url.pathname.endsWith('/covers.json') ||
+    url.pathname.endsWith('/synopses.json')
+  ) {
     event.respondWith(
       fetch(req)
         .then((res) => {
