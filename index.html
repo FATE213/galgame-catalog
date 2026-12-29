@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galgame 动画化大全 · 个人收藏检索站</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">VN</span>
+        <div class="brand-text">
+          <h1 class="site-title">Galgame 动画化大全</h1>
+          <p class="site-subtitle">Visual Novel / 美少女游戏 / Eroge 动画化文字索引</p>
+        </div>
+      </div>
+
+      <nav class="header-actions" aria-label="主导航与工具">
+        <div class="tab-switch" role="tablist" aria-label="页面视图切换">
+          <button type="button" class="tab-btn is-active" data-tab="catalog" role="tab" aria-selected="true">索引目录</button>
+          <button type="button" class="tab-btn" data-tab="stats" role="tab" aria-selected="false">数据统计</button>
+        </div>
+
+        <button type="button" id="random-btn" class="btn btn-accent" title="随机抽取一部作品" aria-label="随机抽取一部作品">
+          随机抽一部
+        </button>
+
+        <button type="button" id="theme-toggle" class="btn btn-ghost" title="切换深色/浅色主题" aria-label="切换深色或浅色主题">
+          浅色模式
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <section class="stats-strip" aria-label="馆藏总览">
+      <div class="stat-pill">
+        <span class="stat-label">总收录</span>
+        <strong class="stat-value" id="stat-total">—</strong>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">正表作品</span>
+        <strong class="stat-value" id="stat-main">—</strong>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">附录待观察</span>
+        <strong class="stat-value" id="stat-appendix">—</strong>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">原作厂商</span>
+        <strong class="stat-value" id="stat-vendors">—</strong>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">个人收藏</span>
+        <strong class="stat-value" id="stat-favs">0</strong>
+      </div>
+    </section>
+
+    <div id="load-error" class="error-banner" role="alert" hidden>
+      <div class="error-banner-body">
+        <strong>数据加载失败</strong>
+        <p id="load-error-msg">无法读取同目录的 galgame-catalog-data.json。</p>
+      </div>
+      <button type="button" id="retry-load-btn" class="btn btn-accent">重试加载</button>
+    </div>
+
+    <section id="catalog-view" class="catalog-layout">
+      <aside id="filter-panel" class="filter-panel" aria-label="筛选条件">
+        <div class="filter-panel-head">
+          <h2>筛选条件</h2>
+          <div class="filter-head-actions">
+            <button type="button" id="clear-filters-btn" class="btn btn-small btn-ghost" aria-label="清空全部筛选条件">清空筛选</button>
+            <button type="button" id="close-mobile-filters" class="btn btn-small btn-ghost mobile-only" aria-label="关闭筛选面板">关闭</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label" for="filter-appendix">收录范围</label>
+          <select id="filter-appendix" class="filter-select" aria-label="按收录范围筛选"></select>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label" for="filter-chapter">章节分组（21 组）</label>
+          <select id="filter-chapter" class="filter-select" aria-label="按章节分组筛选"></select>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label" for="filter-vendor">原作厂商</label>
+          <select id="filter-vendor" class="filter-select" aria-label="按原作厂商筛选"></select>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label" for="filter-format">动画形式</label>
+          <select id="filter-format" class="filter-select" aria-label="按动画形式筛选"></select>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label" for="filter-type">原作类型</label>
+          <select id="filter-type" class="filter-select" aria-label="按原作类型筛选"></select>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label" for="filter-tag">主要标签</label>
+          <select id="filter-tag" class="filter-select" aria-label="按主要标签筛选"></select>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label" for="filter-decade">动画首播年代</label>
+          <select id="filter-decade" class="filter-select" aria-label="按动画首播年代筛选"></select>
+        </div>
+
+        <div class="filter-divider"></div>
+
+        <div class="filter-group">
+          <span class="filter-label">个人记录筛选</span>
+          <label class="checkbox-row">
+            <input type="checkbox" id="filter-fav-only" aria-label="只看已收藏作品" />
+            <span>只看收藏 (<span id="fav-only-count">0</span>)</span>
+          </label>
+          <select id="filter-watch-status" class="filter-select" aria-label="按观看状态筛选"></select>
+        </div>
+
+        <div class="filter-divider"></div>
+
+        <div class="filter-group">
+          <span class="filter-label">收藏数据备份</span>
+          <div class="backup-actions">
+            <button type="button" id="export-user-btn" class="btn btn-small btn-outline" aria-label="导出收藏与状态备份 JSON">导出 JSON</button>
+            <button type="button" id="import-user-btn" class="btn btn-small btn-outline" aria-label="导入恢复收藏与状态备份">导入恢复</button>
+            <input type="file" id="import-user-file" accept=".json,application/json" aria-label="选择要导入的备份 JSON 文件" hidden />
+          </div>
+        </div>
+      </aside>
+
+      <div id="mobile-filter-backdrop" class="mobile-filter-backdrop" hidden></div>
+
+      <div class="catalog-main">
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input
+              type="search"
+              id="search-input"
+              class="search-input"
+              placeholder="搜索中/日/英标题、厂商、标签、编号（按 / 聚焦）"
+              autocomplete="off"
+              aria-label="搜索作品"
+            />
+            <kbd class="kbd-hint" aria-hidden="true">/</kbd>
+          </div>
+
+          <div class="toolbar-controls">
+            <button type="button" id="mobile-filter-toggle" class="btn btn-outline mobile-only" aria-controls="filter-panel" aria-expanded="false" aria-label="打开筛选条件抽屉">
+              筛选 <span id="active-filter-badge" class="badge-dot" hidden>0</span>
+            </button>
+
+            <label class="sr-only" for="sort-select">排序方式</label>
+            <select id="sort-select" class="toolbar-select" aria-label="排序方式">
+              <option value="id-asc">编号升序 (001→145)</option>
+              <option value="id-desc">编号降序 (145→001)</option>
+              <option value="orig-asc">原作首发年份 升序</option>
+              <option value="orig-desc">原作首发年份 降序</option>
+              <option value="anime-asc">动画首播年份 升序</option>
+              <option value="anime-desc">动画首播年份 降序</option>
+            </select>
+
+            <div class="view-switch" role="group" aria-label="视图切换">
+              <button type="button" class="view-btn is-active" data-view="card" aria-pressed="true" aria-label="切换到卡片视图">卡片</button>
+              <button type="button" class="view-btn" data-view="table" aria-pressed="false" aria-label="切换到表格视图">表格</button>
+              <button type="button" class="view-btn" data-view="timeline" aria-pressed="false" aria-label="切换到时间线视图">时间线</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="results-bar">
+          <div id="result-summary" class="result-summary">正在加载数据…</div>
+          <div id="active-chips" class="active-chips" aria-label="已选筛选条件"></div>
+        </div>
+
+        <div id="card-grid" class="card-grid" aria-live="polite"></div>
+
+        <div id="table-wrap" class="table-wrap" hidden>
+          <table class="catalog-table">
+            <thead>
+              <tr>
+                <th>编号</th>
+                <th>作品（中/日/英）</th>
+                <th>原作厂商</th>
+                <th>原作首发</th>
+                <th>动画首播</th>
+                <th>动画形式</th>
+                <th>集数</th>
+                <th>原作类型</th>
+                <th>主要标签</th>
+                <th>剧情关系</th>
+                <th>状态 / 收藏</th>
+              </tr>
+            </thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+
+        <section id="timeline-wrap" class="timeline-wrap" aria-label="动画首播时间线" hidden>
+          <div id="timeline-banner" class="timeline-banner"></div>
+          <div id="timeline-list" class="timeline-list"></div>
+        </section>
+
+        <div id="empty-state" class="empty-state" hidden>
+          <div class="empty-badge" aria-hidden="true">0</div>
+          <h3>没有匹配的作品</h3>
+          <p id="empty-state-desc">当前搜索词或筛选条件过于严格，可以尝试放宽条件或清空重置。</p>
+          <div class="empty-actions">
+            <button type="button" id="empty-clear-search-btn" class="btn btn-outline" aria-label="仅清空搜索关键词" hidden>清空搜索</button>
+            <button type="button" id="empty-clear-btn" class="btn btn-accent" aria-label="清空全部搜索和筛选条件">清空全部筛选</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="stats-view" class="stats-section" hidden aria-label="数据统计分析">
+      <div class="stats-intro">
+        <h2>馆藏数据分布</h2>
+        <p>点击任意统计条目，即可跳转到索引目录并自动应用对应筛选条件。</p>
+      </div>
+      <div class="charts-grid">
+        <article class="chart-card">
+          <h3>动画首播年代分布</h3>
+          <div id="chart-decade" class="bar-chart"></div>
+        </article>
+        <article class="chart-card">
+          <h3>原作厂商 Top 10</h3>
+          <div id="chart-vendor" class="bar-chart"></div>
+        </article>
+        <article class="chart-card">
+          <h3>动画形式分布</h3>
+          <div id="chart-format" class="bar-chart"></div>
+        </article>
+        <article class="chart-card">
+          <h3>主要标签 Top 15</h3>
+          <div id="chart-tag" class="bar-chart"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <div id="detail-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="detail-drawer" class="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="detail-title" hidden>
+    <div class="drawer-header">
+      <div class="drawer-id-row">
+        <span id="detail-id" class="detail-id-pill">001</span>
+        <span id="detail-appendix-tag" class="appendix-pill" hidden>附录待观察</span>
+      </div>
+      <div class="drawer-head-actions">
+        <button type="button" id="drawer-random-btn" class="btn btn-small btn-accent" aria-label="随机抽取下一部作品">再抽一部</button>
+        <button type="button" id="drawer-close-btn" class="btn btn-small btn-ghost" aria-label="关闭作品详情">关闭 (Esc)</button>
+      </div>
+    </div>
+
+    <div class="drawer-nav-bar" aria-label="作品上下切换">
+      <button type="button" id="drawer-prev-btn" class="btn btn-small btn-outline" aria-label="上一条作品（快捷键左箭头）" title="上一条 (←)">← 上一条</button>
+      <span id="drawer-pos" class="drawer-pos" aria-live="polite">—</span>
+      <button type="button" id="drawer-next-btn" class="btn btn-small btn-outline" aria-label="下一条作品（快捷键右箭头）" title="下一条 (→)">下一条 →</button>
+    </div>
+
+    <div class="drawer-body">
+      <div id="detail-cover" class="detail-cover">
+        <span id="detail-cover-char" class="detail-cover-char">K</span>
+        <span id="detail-cover-code" class="detail-cover-code">#001</span>
+      </div>
+
+      <h2 id="detail-title" class="detail-title">—</h2>
+      <p id="detail-subtitles" class="detail-subtitles">—</p>
+
+      <div class="detail-user-bar">
+        <button type="button" id="detail-fav-btn" class="btn btn-outline" aria-label="切换收藏状态" aria-pressed="false">收藏</button>
+        <div class="status-pills" role="group" aria-label="观看状态">
+          <button type="button" class="status-pill" data-set-status="" aria-label="设为未标记" aria-pressed="false">未标记</button>
+          <button type="button" class="status-pill" data-set-status="想看" aria-label="设为想看" aria-pressed="false">想看</button>
+          <button type="button" class="status-pill" data-set-status="在看" aria-label="设为在看" aria-pressed="false">在看</button>
+          <button type="button" class="status-pill" data-set-status="看过" aria-label="设为看过" aria-pressed="false">看过</button>
+        </div>
+      </div>
+
+      <dl id="detail-fields" class="detail-fields"></dl>
+    </div>
+  </aside>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
