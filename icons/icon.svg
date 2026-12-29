@@ -1,24 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Galgame 动画化大全图标">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#312e81"/>
-      <stop offset="52%" stop-color="#6366f1"/>
-      <stop offset="100%" stop-color="#ec4899"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e3a8a"/><stop offset="55%" stop-color="#2563eb"/><stop offset="100%" stop-color="#db2777"/>
     </linearGradient>
-    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#38bdf8"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="116" fill="url(#bgGrad)"/>
-  <path d="M0 116 C0 52 52 0 116 0 L396 0 C460 0 512 52 512 116 L512 210 C380 268 140 232 0 292 Z" fill="url(#shine)"/>
-  <rect x="34" y="34" width="444" height="444" rx="92" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="6"/>
-  <!-- open book -->
-  <path d="M256 168 C214 132 152 122 96 138 L96 372 C152 356 214 366 256 402 C298 366 360 356 416 372 L416 138 C360 122 298 132 256 168 Z" fill="#ffffff" fill-opacity="0.96"/>
-  <path d="M256 168 L256 402" stroke="#6366f1" stroke-width="10" stroke-linecap="round"/>
-  <path d="M128 196 C164 186 202 192 230 210 M128 244 C164 234 202 240 230 258 M128 292 C164 282 202 288 230 306" fill="none" stroke="#a5b4fc" stroke-width="13" stroke-linecap="round"/>
-  <!-- play triangle on right page -->
-  <path d="M310 222 L386 268 L310 314 Z" fill="#ec4899"/>
-  <!-- sparkle -->
-  <path d="M408 84 L420 116 L452 128 L420 140 L408 172 L396 140 L364 128 L396 116 Z" fill="#fde68a"/>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect x="34" y="34" width="444" height="444" rx="92" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="6"/>
+  <!-- ahoge ring -->
+  <path d="M238 128 C238 84 300 76 306 112 C310 140 272 148 258 132" fill="none" stroke="#fde68a" stroke-width="17" stroke-linecap="round"/>
+  <!-- tail fluke -->
+  <path d="M368 268 C404 226 440 214 462 228 C450 258 438 276 424 288 C442 296 456 314 458 340 C430 346 394 330 366 300 Z" fill="#38bdf8"/>
+  <!-- body -->
+  <path d="M84 286 C84 196 164 140 252 140 C344 140 404 202 404 282 C404 356 332 404 238 404 C150 404 84 360 84 286 Z" fill="url(#body)"/>
+  <!-- belly -->
+  <path d="M104 316 C150 356 220 374 292 362 C340 354 378 330 396 300 C398 356 332 404 238 404 C168 404 116 368 104 316 Z" fill="#f0f9ff"/>
+  <!-- fin -->
+  <path d="M238 330 C262 318 292 326 302 348 C282 366 250 362 238 330 Z" fill="#0284c7"/>
+  <!-- eye + mouth + blush -->
+  <circle cx="168" cy="262" r="17" fill="#0c2340"/>
+  <circle cx="174" cy="255" r="6" fill="#fff"/>
+  <path d="M118 300 C132 312 150 312 162 302" fill="none" stroke="#0c2340" stroke-width="10" stroke-linecap="round"/>
+  <ellipse cx="128" cy="292" rx="24" ry="13" fill="#f9a8d4" opacity=".85"/>
+  <!-- sparkle + sakura -->
+  <path d="M96 92 L106 122 L136 132 L106 142 L96 172 L86 142 L56 132 L86 122 Z" fill="#fde68a"/>
+  <path d="M420 96 C436 78 460 84 458 106 C456 126 434 134 420 122 C406 134 384 126 382 106 C380 84 404 78 420 96 Z" fill="#fbcfe8"/>
 </svg>
