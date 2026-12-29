@@ -186,9 +186,15 @@ test('收藏与观看状态导出、导入恢复及异常输入过滤', () => {
   const originalUser = makeUserState(['008', '001'], { '001': '看过', '008': '想看', '040': '在看' });
 
   const exported = core.buildExportPayload(originalUser);
-  assert.equal(exported.version, 1);
+  assert.equal(exported.version, 2);
   assert.deepEqual(exported.favorites, ['001', '008']);
   assert.deepEqual(exported.statuses, { '001': '看过', '008': '想看', '040': '在看' });
+
+  // 兼容导入 v1 格式备份
+  const v1Backup = JSON.stringify({ version: 1, favorites: ['001'], statuses: { '001': '看过' } });
+  const restoredV1 = core.parseImportPayload(v1Backup, validIds);
+  assert.deepEqual(Array.from(restoredV1.favorites), ['001']);
+  assert.deepEqual(restoredV1.statuses, { '001': '看过' });
 
   // 导入还原
   const restored = core.parseImportPayload(JSON.stringify(exported), validIds);
@@ -259,4 +265,138 @@ test('时间线分组按动画首播年份升序排列、附录置底且支持�
     circusTl.flat.map((x) => x['编号']),
     ['009', '010', '011', '012', '013'],
   );
+});
+
+test('v2 个性化推荐打分、冷启动降级与换一批分页', () => {
+  const validUser = makeUserState(['001', '002', '003'], { '001': '看过', '002': '看过', '003': '在看' });
+  const rec = core.buildRecommendations(items, validUser, { offset: 0, limit: 6 });
+  assert.equal(rec.mode, 'personalized');
+  assert.equal(rec.items.length, 6);
+  // 已收藏或已标记的作品绝不能出现在推荐列表中
+  for (const r of rec.items) {
+    assert.ok(!validUser.favorites.has(r.item['编号']));
+    assert.ok(!validUser.statuses[r.item['编号']]);
+    assert.ok(r.reason.length > 0);
+  }
+  // 应优先推荐 Key 社或泣系高匹配作品（如 004 Little Busters! / 005 星之梦 / 008 Summer Pockets）
+  const topIds = rec.items.map((r) => r.item['编号']);
+  assert.ok(topIds.includes('004') || topIds.includes('005') || topIds.includes('008'));
+
+  // 换一批应翻页返回不同序列
+  const recPage2 = core.buildRecommendations(items, validUser, { offset: 6, limit: 6 });
+  assert.equal(recPage2.items.length, 6);
+  assert.notDeepEqual(
+    rec.items.map((x) => x.item['编号']),
+    recPage2.items.map((x) => x.item['编号']),
+  );
+
+  // 冷启动降级（无任何收藏或状态）
+  const cold = core.buildRecommendations(items, makeUserState(), { offset: 0, limit: 6 });
+  assert.equal(cold.mode, 'popular');
+  assert.equal(cold.items.length, 6);
+  assert.ok(cold.items[0].reason.includes('热门标签精选'));
+});
+
+test('v2 详情深链与视图 URL 解析及序列化', () => {
+  const parsedDetail = core.parseUrlState('?id=1&tag=%E6%B3%A3%E7%B3%BB&view=timeline');
+  assert.equal(parsedDetail.id, '001');
+  assert.equal(parsedDetail.tag, '泣系');
+  assert.equal(parsedDetail.view, 'timeline');
+
+  const parsedVendor = core.parseUrlState('?tab=vendor&vendor=August');
+  assert.equal(parsedVendor.tab, 'vendor');
+  assert.equal(parsedVendor.vendor, 'August');
+
+  const qs = core.buildUrlQuery({
+    query: '',
+    chapter: '',
+    vendor: '',
+    vendorSpotlight: 'August',
+    format: '',
+    type: '',
+    tag: '',
+    decade: '',
+    appendix: '',
+    favOnly: false,
+    watchStatus: '',
+    sort: 'id-asc',
+    view: 'card',
+    tab: 'vendor',
+    activeDetailId: '055',
+  });
+  assert.equal(qs, 'vendor=August&tab=vendor&id=055');
+});
+
+test('v2 旧版 localStorage 收藏数据无损兼容与自动迁移', () => {
+  function makeMockStorage(initial) {
+    const map = new Map(Object.entries(initial));
+    return {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      _raw: map,
+    };
+  }
+
+  const validIds = new Set(items.map((it) => it['编号']));
+
+  // 场景 A：v1 键名 + version: 1 + 数字编号格式混杂
+  const s1 = makeMockStorage({
+    [core.USER_STATE_KEY]: JSON.stringify({
+      version: 1,
+      favorites: ['001', 3],
+      statuses: { 1: '看过', '008': '想看', '040': '无效状态' },
+    }),
+  });
+  const m1 = core.loadAndMigrateUserState(s1, validIds);
+  assert.equal(m1.migrated, true);
+  assert.deepEqual(Array.from(m1.favorites).sort(), ['001', '003']);
+  assert.deepEqual(m1.statuses, { '001': '看过', '008': '想看' });
+  const upgraded = JSON.parse(s1.getItem(core.USER_STATE_KEY));
+  assert.equal(upgraded.version, 2);
+
+  // 场景 B：更早的分离式 legacy keys（galgame_favorites + galgame_statuses）
+  const s2 = makeMockStorage({
+    galgame_favorites: JSON.stringify({ '002': true, 5: true, 999: true }),
+    galgame_statuses: JSON.stringify({ 2: '在看' }),
+  });
+  const m2 = core.loadAndMigrateUserState(s2, validIds);
+  assert.equal(m2.migrated, true);
+  assert.deepEqual(Array.from(m2.favorites).sort(), ['002', '005']);
+  assert.deepEqual(m2.statuses, { '002': '在看' });
+});
+
+test('v2 厂商专题统计、拼写容错搜索、外链生成与收藏报告', () => {
+  // 厂商专题统计
+  const keyProfile = core.buildVendorProfile("Key（Visual Art's）", items);
+  assert.equal(keyProfile.total, 9);
+  assert.equal(keyProfile.mainCount, 9);
+  assert.equal(keyProfile.appendixCount, 0);
+  assert.equal(keyProfile.origSpan, '1999–2018');
+  assert.equal(keyProfile.animeSpan, '2002–2025');
+
+  // 拼写容错搜索：精确命中优先，拼写错误自动容错
+  const exactRes = core.filterItemsWithFuzzy(items, { query: 'Kanon' }, makeUserState());
+  assert.equal(exactRes.isFuzzyFallback, false);
+  assert.deepEqual(exactRes.items.map((x) => x['编号']), ['001']);
+
+  const typoRes = core.filterItemsWithFuzzy(items, { query: 'Kanom' }, makeUserState());
+  assert.equal(typoRes.isFuzzyFallback, true);
+  assert.ok(typoRes.items.some((x) => x['编号'] === '001'));
+
+  // 外部检索链接编码
+  const kanon = items.find((x) => x['编号'] === '001');
+  const links = core.buildExternalSearchLinks(kanon);
+  assert.equal(links.vndb, 'https://vndb.org/v?q=Kanon');
+  assert.equal(links.bangumi, 'https://bgm.tv/subject_search/%E3%82%AB%E3%83%8E%E3%83%B3?cat=all');
+  assert.equal(links.anidb, 'https://anidb.net/perl-bin/animedb.pl?show=animelist&adb.search=Kanon&do.search=search');
+
+  // 收藏报告统计
+  const report = core.buildCollectionReport(items, makeUserState(['001', '002'], { '001': '看过', '003': '在看' }));
+  assert.equal(report.total, 145);
+  assert.equal(report.favCount, 2);
+  assert.equal(report.markedCount, 3);
+  assert.equal(report.statusCounts['看过'], 1);
+  assert.equal(report.statusCounts['在看'], 1);
+  assert.equal(report.topVendors[0][0], "Key（Visual Art's）");
+  assert.equal(report.topVendors[0][1], 3);
 });

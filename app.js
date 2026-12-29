@@ -3,6 +3,8 @@
 
   const DATA_URL = './galgame-catalog-data.json';
   const USER_STATE_KEY = 'galgame_catalog_user_state_v1';
+  const LEGACY_KEYS = ['galgame_catalog_user_state', 'galgame_favorites', 'galgame_statuses'];
+  const RECENT_SEARCH_KEY = 'galgame_catalog_recent_searches_v1';
   const THEME_KEY = 'galgame_catalog_theme_v1';
 
   const COVER_GRADIENTS = [
@@ -31,10 +33,13 @@
     '章节',
   ];
 
+  const VALID_STATUSES = new Set(['想看', '在看', '看过']);
+
   const state = {
     raw: [],
     items: [],
     filtered: [],
+    isFuzzyFallback: false,
     query: '',
     chapter: '',
     vendor: '',
@@ -48,8 +53,11 @@
     sort: 'id-asc',
     view: 'card',
     tab: 'catalog',
+    vendorSpotlight: '',
+    recommendOffset: 0,
     activeDetailId: null,
     lastFocusedEl: null,
+    recentSearches: [],
     user: {
       favorites: new Set(),
       statuses: {},
@@ -57,6 +65,8 @@
   };
 
   const els = {};
+  let waitingSwWorker = null;
+  let recentSearchTimer = null;
 
   function $(id) {
     return document.getElementById(id);
@@ -66,6 +76,16 @@
     if (val === undefined || val === null) return '—';
     const str = String(val).trim();
     return str === '' ? '—' : str;
+  }
+
+  function normalizeId(rawId) {
+    if (rawId === undefined || rawId === null) return '';
+    const str = String(rawId).trim();
+    if (!str) return '';
+    if (/^\d+$/.test(str) && str.length < 3) {
+      return str.padStart(3, '0');
+    }
+    return str;
   }
 
   function splitTitle(rawTitle) {
@@ -115,12 +135,88 @@
   }
 
   function showToast(msg) {
+    if (!els.toast) return;
     els.toast.textContent = msg;
     els.toast.hidden = false;
     clearTimeout(showToast._timer);
     showToast._timer = setTimeout(() => {
       els.toast.hidden = true;
     }, 2400);
+  }
+
+  // Safe DOM text highlight (never uses innerHTML)
+  function appendHighlightedText(container, text, query) {
+    const str = String(text ?? '');
+    const q = String(query ?? '').trim();
+    if (!q || !str) {
+      container.textContent = str;
+      return;
+    }
+    const lowerStr = str.toLowerCase();
+    const lowerQ = q.toLowerCase();
+    let idx = lowerStr.indexOf(lowerQ);
+    if (idx === -1) {
+      container.textContent = str;
+      return;
+    }
+    container.textContent = '';
+    let pos = 0;
+    while (idx !== -1) {
+      if (idx > pos) {
+        container.appendChild(document.createTextNode(str.slice(pos, idx)));
+      }
+      const mark = document.createElement('mark');
+      mark.className = 'search-hl';
+      mark.textContent = str.slice(idx, idx + q.length);
+      container.appendChild(mark);
+      pos = idx + q.length;
+      idx = lowerStr.indexOf(lowerQ, pos);
+    }
+    if (pos < str.length) {
+      container.appendChild(document.createTextNode(str.slice(pos)));
+    }
+  }
+
+  function levenshtein(a, b) {
+    const m = a.length;
+    const n = b.length;
+    if (m === 0) return n;
+    if (n === 0) return m;
+    if (Math.abs(m - n) > 3) return Math.abs(m - n);
+    let prev = new Array(n + 1);
+    let curr = new Array(n + 1);
+    for (let j = 0; j <= n; j += 1) prev[j] = j;
+    for (let i = 1; i <= m; i += 1) {
+      curr[0] = i;
+      for (let j = 1; j <= n; j += 1) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      }
+      const tmp = prev;
+      prev = curr;
+      curr = tmp;
+    }
+    return prev[n];
+  }
+
+  function fuzzyMatchesQuery(item, query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return true;
+    if (item._searchText.includes(q)) return true;
+    if (q.length < 3) return false;
+
+    const maxDist = q.length >= 6 ? 2 : 1;
+    const qCompact = q.replace(/[\s\-_.;:'"!?()（）/／]/g, '');
+    for (const tok of item._fuzzyTokens || []) {
+      if (tok.includes(q) || (qCompact.length >= 3 && tok.includes(qCompact))) return true;
+      if (Math.abs(tok.length - qCompact.length) <= maxDist) {
+        if (levenshtein(qCompact, tok) <= maxDist) return true;
+      }
+      if (Math.abs(tok.length - q.length) <= maxDist) {
+        if (levenshtein(q, tok) <= maxDist) return true;
+      }
+    }
+    return false;
   }
 
   function loadTheme() {
@@ -135,30 +231,109 @@
   function applyTheme(theme, save = true) {
     document.documentElement.setAttribute('data-theme', theme);
     els.themeToggle.textContent = theme === 'dark' ? '浅色模式' : '深色模式';
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#151b2e' : '#ffffff');
+    }
     if (save) {
       try {
         localStorage.setItem(THEME_KEY, theme);
       } catch (_) {}
     }
+    if (state.tab === 'report' && state.items.length > 0) {
+      renderReportView();
+    }
+  }
+
+  function loadAndMigrateUserState(storage, validIds = null) {
+    const result = {
+      favorites: new Set(),
+      statuses: {},
+      migrated: false,
+    };
+    if (!storage || typeof storage.getItem !== 'function') return result;
+
+    const absorbFavList = (rawFavs) => {
+      if (Array.isArray(rawFavs)) {
+        for (const rawId of rawFavs) {
+          const nid = normalizeId(rawId);
+          if (nid && (!validIds || validIds.has(nid))) result.favorites.add(nid);
+        }
+      } else if (rawFavs && typeof rawFavs === 'object') {
+        for (const [k, v] of Object.entries(rawFavs)) {
+          if (v) {
+            const nid = normalizeId(k);
+            if (nid && (!validIds || validIds.has(nid))) result.favorites.add(nid);
+          }
+        }
+      }
+    };
+
+    const absorbStatusMap = (rawSt) => {
+      if (!rawSt || typeof rawSt !== 'object') return;
+      for (const [k, v] of Object.entries(rawSt)) {
+        const nid = normalizeId(k);
+        if (nid && VALID_STATUSES.has(v) && (!validIds || validIds.has(nid))) {
+          result.statuses[nid] = v;
+        }
+      }
+    };
+
+    try {
+      const rawV1 = storage.getItem(USER_STATE_KEY);
+      if (rawV1) {
+        const parsed = JSON.parse(rawV1);
+        if (parsed && typeof parsed === 'object') {
+          absorbFavList(parsed.favorites);
+          absorbStatusMap(parsed.statuses);
+          if (parsed.version !== 2) {
+            result.migrated = true;
+          }
+        }
+      } else {
+        // Legacy fallback keys
+        const legacyObjRaw = storage.getItem(LEGACY_KEYS[0]);
+        if (legacyObjRaw) {
+          const parsed = JSON.parse(legacyObjRaw);
+          if (parsed && typeof parsed === 'object') {
+            absorbFavList(parsed.favorites);
+            absorbStatusMap(parsed.statuses);
+            result.migrated = true;
+          }
+        }
+        const legacyFavRaw = storage.getItem(LEGACY_KEYS[1]);
+        if (legacyFavRaw) {
+          absorbFavList(JSON.parse(legacyFavRaw));
+          result.migrated = true;
+        }
+        const legacyStRaw = storage.getItem(LEGACY_KEYS[2]);
+        if (legacyStRaw) {
+          absorbStatusMap(JSON.parse(legacyStRaw));
+          result.migrated = true;
+        }
+      }
+
+      if (result.migrated && typeof storage.setItem === 'function') {
+        storage.setItem(
+          USER_STATE_KEY,
+          JSON.stringify({
+            version: 2,
+            updatedAt: new Date().toISOString(),
+            favorites: Array.from(result.favorites).sort(),
+            statuses: result.statuses,
+          }),
+        );
+      }
+    } catch (_) {}
+
+    return result;
   }
 
   function loadUserState() {
     try {
-      const raw = localStorage.getItem(USER_STATE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed.favorites)) {
-        state.user.favorites = new Set(parsed.favorites.map(String));
-      }
-      if (parsed.statuses && typeof parsed.statuses === 'object') {
-        const clean = {};
-        for (const [k, v] of Object.entries(parsed.statuses)) {
-          if (['想看', '在看', '看过'].includes(v)) {
-            clean[String(k)] = v;
-          }
-        }
-        state.user.statuses = clean;
-      }
+      const res = loadAndMigrateUserState(window.localStorage, null);
+      state.user.favorites = res.favorites;
+      state.user.statuses = res.statuses;
     } catch (_) {}
   }
 
@@ -167,7 +342,7 @@
       localStorage.setItem(
         USER_STATE_KEY,
         JSON.stringify({
-          version: 1,
+          version: 2,
           updatedAt: new Date().toISOString(),
           favorites: Array.from(state.user.favorites).sort(),
           statuses: state.user.statuses,
@@ -179,49 +354,110 @@
 
   function updateUserStats() {
     const favCount = state.user.favorites.size;
-    els.statFavs.textContent = String(favCount);
-    els.favOnlyCount.textContent = String(favCount);
+    if (els.statFavs) els.statFavs.textContent = String(favCount);
+    if (els.favOnlyCount) els.favOnlyCount.textContent = String(favCount);
+  }
+
+  function loadRecentSearches() {
+    try {
+      const raw = localStorage.getItem(RECENT_SEARCH_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        state.recentSearches = parsed.map((s) => String(s).trim()).filter(Boolean).slice(0, 8);
+      }
+    } catch (_) {}
+  }
+
+  function saveRecentSearch(term) {
+    const clean = String(term || '').trim();
+    if (clean.length < 1) return;
+    state.recentSearches = [clean, ...state.recentSearches.filter((x) => x !== clean)].slice(0, 8);
+    try {
+      localStorage.setItem(RECENT_SEARCH_KEY, JSON.stringify(state.recentSearches));
+    } catch (_) {}
+    renderRecentSearches();
+  }
+
+  function clearRecentSearches() {
+    state.recentSearches = [];
+    try {
+      localStorage.removeItem(RECENT_SEARCH_KEY);
+    } catch (_) {}
+    renderRecentSearches();
+  }
+
+  function parseUrlState(searchStr) {
+    const sp = new URLSearchParams(searchStr || '');
+    const rawView = sp.get('view');
+    const rawTab = sp.get('tab');
+    const validTabs = new Set(['catalog', 'recommend', 'report', 'stats', 'vendor']);
+    return {
+      query: sp.get('q') || '',
+      chapter: sp.get('chapter') || '',
+      vendor: sp.get('vendor') || '',
+      format: sp.get('format') || '',
+      type: sp.get('type') || '',
+      tag: sp.get('tag') || '',
+      decade: sp.get('decade') || '',
+      appendix: sp.get('appendix') || '',
+      favOnly: sp.get('fav') === '1',
+      watchStatus: sp.get('status') || '',
+      sort: sp.get('sort') || 'id-asc',
+      view: rawView === 'table' || rawView === 'timeline' ? rawView : 'card',
+      tab: validTabs.has(rawTab) ? rawTab : 'catalog',
+      id: normalizeId(sp.get('id') || ''),
+    };
   }
 
   function readUrlParams() {
-    const sp = new URLSearchParams(window.location.search);
-    state.query = sp.get('q') || '';
-    state.chapter = sp.get('chapter') || '';
-    state.vendor = sp.get('vendor') || '';
-    state.format = sp.get('format') || '';
-    state.type = sp.get('type') || '';
-    state.tag = sp.get('tag') || '';
-    state.decade = sp.get('decade') || '';
-    state.appendix = sp.get('appendix') || '';
-    state.favOnly = sp.get('fav') === '1';
-    state.watchStatus = sp.get('status') || '';
-    state.sort = sp.get('sort') || 'id-asc';
-    const rawView = sp.get('view');
-    state.view = rawView === 'table' || rawView === 'timeline' ? rawView : 'card';
-    state.tab = sp.get('tab') === 'stats' ? 'stats' : 'catalog';
+    const parsed = parseUrlState(window.location.search);
+    state.query = parsed.query;
+    state.chapter = parsed.chapter;
+    state.vendor = parsed.tab === 'vendor' ? '' : parsed.vendor;
+    state.vendorSpotlight = parsed.tab === 'vendor' ? parsed.vendor : '';
+    state.format = parsed.format;
+    state.type = parsed.type;
+    state.tag = parsed.tag;
+    state.decade = parsed.decade;
+    state.appendix = parsed.appendix;
+    state.favOnly = parsed.favOnly;
+    state.watchStatus = parsed.watchStatus;
+    state.sort = parsed.sort;
+    state.view = parsed.view;
+    state.tab = parsed.tab;
+    state.activeDetailId = parsed.id || null;
 
     els.searchInput.value = state.query;
     els.filterFavOnly.checked = state.favOnly;
     els.sortSelect.value = state.sort;
   }
 
-  function syncUrlParams() {
+  function buildUrlQuery(st) {
     const sp = new URLSearchParams();
-    if (state.query) sp.set('q', state.query);
-    if (state.chapter) sp.set('chapter', state.chapter);
-    if (state.vendor) sp.set('vendor', state.vendor);
-    if (state.format) sp.set('format', state.format);
-    if (state.type) sp.set('type', state.type);
-    if (state.tag) sp.set('tag', state.tag);
-    if (state.decade) sp.set('decade', state.decade);
-    if (state.appendix) sp.set('appendix', state.appendix);
-    if (state.favOnly) sp.set('fav', '1');
-    if (state.watchStatus) sp.set('status', state.watchStatus);
-    if (state.sort !== 'id-asc') sp.set('sort', state.sort);
-    if (state.view !== 'card') sp.set('view', state.view);
-    if (state.tab !== 'catalog') sp.set('tab', state.tab);
+    if (st.query) sp.set('q', st.query);
+    if (st.chapter) sp.set('chapter', st.chapter);
+    if (st.tab === 'vendor' && st.vendorSpotlight) {
+      sp.set('vendor', st.vendorSpotlight);
+    } else if (st.vendor) {
+      sp.set('vendor', st.vendor);
+    }
+    if (st.format) sp.set('format', st.format);
+    if (st.type) sp.set('type', st.type);
+    if (st.tag) sp.set('tag', st.tag);
+    if (st.decade) sp.set('decade', st.decade);
+    if (st.appendix) sp.set('appendix', st.appendix);
+    if (st.favOnly) sp.set('fav', '1');
+    if (st.watchStatus) sp.set('status', st.watchStatus);
+    if (st.sort !== 'id-asc') sp.set('sort', st.sort);
+    if (st.view !== 'card') sp.set('view', st.view);
+    if (st.tab !== 'catalog') sp.set('tab', st.tab);
+    if (st.activeDetailId) sp.set('id', st.activeDetailId);
+    return sp.toString();
+  }
 
-    const qs = sp.toString();
+  function syncUrlParams() {
+    const qs = buildUrlQuery(state);
     const newUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, '', newUrl);
   }
@@ -267,6 +503,18 @@
     return true;
   }
 
+  function filterItemsWithFuzzy(list, criteria = state, userState = state.user) {
+    const exact = list.filter((it) => matchesCriteria(it, null, criteria, userState));
+    const q = String(criteria.query || '').trim();
+    if (exact.length > 0 || q.length < 3) {
+      return { items: exact, isFuzzyFallback: false };
+    }
+    const fuzzy = list.filter(
+      (it) => matchesCriteria(it, 'query', criteria, userState) && fuzzyMatchesQuery(it, q),
+    );
+    return { items: fuzzy, isFuzzyFallback: fuzzy.length > 0 };
+  }
+
   function sortItems(list, sortKey = state.sort) {
     const arr = [...list];
     const [field, dir] = sortKey.split('-');
@@ -310,7 +558,6 @@
   }
 
   function updateFilterOptions() {
-    // 1. Appendix
     const appBase = state.items.filter((it) => matchesCriteria(it, 'appendix'));
     const mainCnt = appBase.filter((it) => !it._isAppendix).length;
     const appCnt = appBase.filter((it) => it._isAppendix).length;
@@ -324,7 +571,6 @@
       state.appendix,
     );
 
-    // 2. Chapter (preserve original chapter order)
     const chBase = state.items.filter((it) => matchesCriteria(it, 'chapter'));
     const chMap = new Map();
     for (const it of state.items) {
@@ -340,7 +586,6 @@
       state.chapter,
     );
 
-    // 3. Vendor
     const vBase = state.items.filter((it) => matchesCriteria(it, 'vendor'));
     const vMap = new Map();
     for (const it of state.items) {
@@ -356,7 +601,6 @@
       .map(([k, c]) => ({ value: k, label: k, count: c }));
     populateSelect(els.filterVendor, `全部厂商 (${vBase.length})`, vOpts, state.vendor);
 
-    // 4. Format (token based)
     const fBase = state.items.filter((it) => matchesCriteria(it, 'format'));
     const fMap = new Map();
     for (const it of state.items) {
@@ -374,7 +618,6 @@
       .map(([k, c]) => ({ value: k, label: k, count: c }));
     populateSelect(els.filterFormat, `全部形式 (${fBase.length})`, fOpts, state.format);
 
-    // 5. Type
     const tBase = state.items.filter((it) => matchesCriteria(it, 'type'));
     const tMap = new Map();
     for (const it of state.items) {
@@ -390,7 +633,6 @@
       .map(([k, c]) => ({ value: k, label: k, count: c }));
     populateSelect(els.filterType, `全部类型 (${tBase.length})`, tOpts, state.type);
 
-    // 6. Tag (token based)
     const tagBase = state.items.filter((it) => matchesCriteria(it, 'tag'));
     const tagMap = new Map();
     for (const it of state.items) {
@@ -408,7 +650,6 @@
       .map(([k, c]) => ({ value: k, label: k, count: c }));
     populateSelect(els.filterTag, `全部标签 (${tagBase.length})`, tagOpts, state.tag);
 
-    // 7. Decade
     const dBase = state.items.filter((it) => matchesCriteria(it, 'decade'));
     const dMap = new Map();
     for (const it of state.items) {
@@ -422,7 +663,6 @@
       .map(([k, c]) => ({ value: k, label: k, count: c }));
     populateSelect(els.filterDecade, `全部年代 (${dBase.length})`, dOpts, state.decade);
 
-    // 8. Watch status
     const wBase = state.items.filter((it) => matchesCriteria(it, 'watchStatus'));
     const wCounts = { 想看: 0, 在看: 0, 看过: 0, __unmarked__: 0 };
     for (const it of wBase) {
@@ -441,6 +681,54 @@
       ],
       state.watchStatus,
     );
+  }
+
+  function renderHotTags() {
+    if (!els.hotTagsList) return;
+    const tMap = new Map();
+    for (const it of state.items) {
+      for (const tok of new Set(it._tagTokens)) {
+        if (tok === '—') continue;
+        tMap.set(tok, (tMap.get(tok) || 0) + 1);
+      }
+    }
+    const topTags = Array.from(tMap.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'))
+      .slice(0, 8);
+
+    els.hotTagsList.innerHTML = '';
+    for (const [tag, count] of topTags) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `quick-chip${state.tag === tag ? ' is-active' : ''}`;
+      btn.textContent = `${tag} (${count})`;
+      btn.setAttribute('aria-label', `快捷筛选标签 ${tag}`);
+      btn.setAttribute('aria-pressed', String(state.tag === tag));
+      btn.addEventListener('click', () => {
+        state.tag = state.tag === tag ? '' : tag;
+        applyFiltersAndRender();
+      });
+      els.hotTagsList.appendChild(btn);
+    }
+  }
+
+  function renderRecentSearches() {
+    if (!els.recentSearchesRow || !els.recentSearchesList) return;
+    els.recentSearchesRow.hidden = state.recentSearches.length === 0;
+    els.recentSearchesList.innerHTML = '';
+    for (const term of state.recentSearches) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `quick-chip${state.query === term ? ' is-active' : ''}`;
+      btn.textContent = term;
+      btn.setAttribute('aria-label', `使用最近搜索词 ${term}`);
+      btn.addEventListener('click', () => {
+        state.query = term;
+        els.searchInput.value = term;
+        applyFiltersAndRender();
+      });
+      els.recentSearchesList.appendChild(btn);
+    }
   }
 
   function renderActiveChips() {
@@ -486,131 +774,160 @@
     }
   }
 
+  function createWorkCardElement(item, options = {}) {
+    const { query = '', reasonText = '', openOnVendorClick = true } = options;
+    const id = item['编号'];
+    const isFav = state.user.favorites.has(id);
+    const wStatus = state.user.statuses[id] || '';
+
+    const card = document.createElement('article');
+    card.className = 'work-card';
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-label', `查看《${item._title.zh}》详情（编号 ${id}）`);
+    card.dataset.id = id;
+
+    const cover = document.createElement('div');
+    cover.className = 'card-cover';
+    cover.style.background = item._gradient;
+
+    const mono = document.createElement('span');
+    mono.className = 'cover-monogram';
+    mono.textContent = item._monogram;
+
+    const topRight = document.createElement('div');
+    topRight.className = 'cover-top-right';
+    const idPill = document.createElement('span');
+    idPill.className = 'cover-id';
+    idPill.textContent = `#${id}`;
+    topRight.appendChild(idPill);
+
+    if (item._isAppendix) {
+      const appPill = document.createElement('span');
+      appPill.className = 'cover-appendix';
+      appPill.textContent = '附录待观察';
+      topRight.appendChild(appPill);
+    }
+
+    cover.append(mono, topRight);
+
+    const body = document.createElement('div');
+    body.className = 'card-body';
+
+    const title = document.createElement('h3');
+    title.className = 'card-title';
+    appendHighlightedText(title, item._title.zh, query);
+    body.appendChild(title);
+
+    if (item._title.subs.length > 0) {
+      const sub = document.createElement('p');
+      sub.className = 'card-subtitle';
+      appendHighlightedText(sub, item._title.subs.join(' ／ '), query);
+      body.appendChild(sub);
+    }
+
+    if (reasonText) {
+      const reason = document.createElement('div');
+      reason.className = 'rec-reason-pill';
+      reason.textContent = reasonText;
+      body.appendChild(reason);
+    }
+
+    const meta = document.createElement('div');
+    meta.className = 'card-meta';
+
+    const vendorName = displayVal(item['原作厂商']);
+    if (openOnVendorClick && vendorName !== '—') {
+      const vBtn = document.createElement('button');
+      vBtn.type = 'button';
+      vBtn.className = 'vendor-link-btn';
+      appendHighlightedText(vBtn, vendorName, query);
+      vBtn.setAttribute('aria-label', `打开厂商专题：${vendorName}`);
+      vBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openVendorPage(vendorName);
+      });
+      meta.appendChild(vBtn);
+    } else {
+      const vSpan = document.createElement('span');
+      vSpan.className = 'meta-badge';
+      appendHighlightedText(vSpan, vendorName, query);
+      meta.appendChild(vSpan);
+    }
+
+    const metaVals = [
+      `首播: ${displayVal(item['动画首播'])}`,
+      `形式: ${displayVal(item['动画形式'])}`,
+      `集数: ${displayVal(item['集数'])}`,
+    ];
+    for (const mv of metaVals) {
+      const span = document.createElement('span');
+      span.className = 'meta-badge';
+      span.textContent = mv;
+      meta.appendChild(span);
+    }
+    body.appendChild(meta);
+
+    const tagsWrap = document.createElement('div');
+    tagsWrap.className = 'card-tags';
+    for (const tag of item._tagTokens) {
+      const tp = document.createElement('span');
+      tp.className = 'tag-pill';
+      appendHighlightedText(tp, tag, query);
+      tagsWrap.appendChild(tp);
+    }
+    body.appendChild(tagsWrap);
+
+    const footer = document.createElement('div');
+    footer.className = 'card-footer';
+
+    const favBtn = document.createElement('button');
+    favBtn.type = 'button';
+    favBtn.className = `mini-fav-btn${isFav ? ' is-fav' : ''}`;
+    favBtn.textContent = isFav ? '已收藏' : '收藏';
+    favBtn.setAttribute('aria-label', `${isFav ? '取消收藏' : '收藏'}《${item._title.zh}》`);
+    favBtn.setAttribute('aria-pressed', String(isFav));
+    favBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleFavorite(id);
+    });
+
+    const statusSel = document.createElement('select');
+    statusSel.className = 'mini-status-select';
+    statusSel.setAttribute('aria-label', `${item._title.zh} 观看状态`);
+    for (const optVal of ['', '想看', '在看', '看过']) {
+      const opt = document.createElement('option');
+      opt.value = optVal;
+      opt.textContent = optVal || '未标记';
+      statusSel.appendChild(opt);
+    }
+    statusSel.value = wStatus;
+    statusSel.addEventListener('click', (e) => e.stopPropagation());
+    statusSel.addEventListener('change', (e) => {
+      e.stopPropagation();
+      setWatchStatus(id, e.target.value);
+    });
+
+    footer.append(favBtn, statusSel);
+
+    card.append(cover, body, footer);
+    card.addEventListener('click', () => openDetail(id));
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openDetail(id);
+      }
+    });
+
+    return card;
+  }
+
   function renderCards(items) {
     els.cardGrid.innerHTML = '';
     const frag = document.createDocumentFragment();
-
     for (const item of items) {
-      const id = item['编号'];
-      const isFav = state.user.favorites.has(id);
-      const wStatus = state.user.statuses[id] || '';
-
-      const card = document.createElement('article');
-      card.className = 'work-card';
-      card.tabIndex = 0;
-      card.setAttribute('role', 'button');
-      card.setAttribute('aria-label', `查看《${item._title.zh}》详情（编号 ${id}）`);
-      card.dataset.id = id;
-
-      const cover = document.createElement('div');
-      cover.className = 'card-cover';
-      cover.style.background = item._gradient;
-
-      const mono = document.createElement('span');
-      mono.className = 'cover-monogram';
-      mono.textContent = item._monogram;
-
-      const topRight = document.createElement('div');
-      topRight.className = 'cover-top-right';
-      const idPill = document.createElement('span');
-      idPill.className = 'cover-id';
-      idPill.textContent = `#${id}`;
-      topRight.appendChild(idPill);
-
-      if (item._isAppendix) {
-        const appPill = document.createElement('span');
-        appPill.className = 'cover-appendix';
-        appPill.textContent = '附录待观察';
-        topRight.appendChild(appPill);
-      }
-
-      cover.append(mono, topRight);
-
-      const body = document.createElement('div');
-      body.className = 'card-body';
-
-      const title = document.createElement('h3');
-      title.className = 'card-title';
-      title.textContent = item._title.zh;
-      body.appendChild(title);
-
-      if (item._title.subs.length > 0) {
-        const sub = document.createElement('p');
-        sub.className = 'card-subtitle';
-        sub.textContent = item._title.subs.join(' ／ ');
-        body.appendChild(sub);
-      }
-
-      const meta = document.createElement('div');
-      meta.className = 'card-meta';
-      const metaVals = [
-        displayVal(item['原作厂商']),
-        `首播: ${displayVal(item['动画首播'])}`,
-        `形式: ${displayVal(item['动画形式'])}`,
-        `集数: ${displayVal(item['集数'])}`,
-      ];
-      for (const mv of metaVals) {
-        const span = document.createElement('span');
-        span.className = 'meta-badge';
-        span.textContent = mv;
-        meta.appendChild(span);
-      }
-      body.appendChild(meta);
-
-      const tagsWrap = document.createElement('div');
-      tagsWrap.className = 'card-tags';
-      for (const tag of item._tagTokens) {
-        const tp = document.createElement('span');
-        tp.className = 'tag-pill';
-        tp.textContent = tag;
-        tagsWrap.appendChild(tp);
-      }
-      body.appendChild(tagsWrap);
-
-      const footer = document.createElement('div');
-      footer.className = 'card-footer';
-
-      const favBtn = document.createElement('button');
-      favBtn.type = 'button';
-      favBtn.className = `mini-fav-btn${isFav ? ' is-fav' : ''}`;
-      favBtn.textContent = isFav ? '已收藏' : '收藏';
-      favBtn.setAttribute('aria-label', `${isFav ? '取消收藏' : '收藏'}《${item._title.zh}》`);
-      favBtn.setAttribute('aria-pressed', String(isFav));
-      favBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleFavorite(id);
-      });
-
-      const statusSel = document.createElement('select');
-      statusSel.className = 'mini-status-select';
-      statusSel.setAttribute('aria-label', `${item._title.zh} 观看状态`);
-      for (const optVal of ['', '想看', '在看', '看过']) {
-        const opt = document.createElement('option');
-        opt.value = optVal;
-        opt.textContent = optVal || '未标记';
-        statusSel.appendChild(opt);
-      }
-      statusSel.value = wStatus;
-      statusSel.addEventListener('click', (e) => e.stopPropagation());
-      statusSel.addEventListener('change', (e) => {
-        e.stopPropagation();
-        setWatchStatus(id, e.target.value);
-      });
-
-      footer.append(favBtn, statusSel);
-
-      card.append(cover, body, footer);
-      card.addEventListener('click', () => openDetail(id));
-      card.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          openDetail(id);
-        }
-      });
-
-      frag.appendChild(card);
+      frag.appendChild(createWorkCardElement(item, { query: state.query }));
     }
-
     els.cardGrid.appendChild(frag);
   }
 
@@ -630,25 +947,47 @@
       tr.setAttribute('aria-label', `查看《${item._title.zh}》详情（编号 ${id}）`);
 
       const tdId = document.createElement('td');
-      tdId.textContent = id;
+      appendHighlightedText(tdId, id, state.query);
       tr.appendChild(tdId);
 
       const tdTitle = document.createElement('td');
       const tMain = document.createElement('div');
       tMain.className = 'table-title-main';
-      tMain.textContent = item._title.zh;
+      appendHighlightedText(tMain, item._title.zh, state.query);
       tdTitle.appendChild(tMain);
       if (item._title.subs.length > 0) {
         const tSub = document.createElement('div');
         tSub.className = 'table-title-sub';
-        tSub.textContent = item._title.subs.join(' ／ ');
+        appendHighlightedText(tSub, item._title.subs.join(' ／ '), state.query);
         tdTitle.appendChild(tSub);
       }
       tr.appendChild(tdTitle);
 
-      for (const field of ['原作厂商', '原作首发', '动画首播', '动画形式', '集数', '原作类型', '主要标签', '剧情关系']) {
+      const tdVendor = document.createElement('td');
+      const vName = displayVal(item['原作厂商']);
+      if (vName !== '—') {
+        const vBtn = document.createElement('button');
+        vBtn.type = 'button';
+        vBtn.className = 'vendor-link-btn';
+        appendHighlightedText(vBtn, vName, state.query);
+        vBtn.setAttribute('aria-label', `打开厂商专题：${vName}`);
+        vBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openVendorPage(vName);
+        });
+        tdVendor.appendChild(vBtn);
+      } else {
+        tdVendor.textContent = '—';
+      }
+      tr.appendChild(tdVendor);
+
+      for (const field of ['原作首发', '动画首播', '动画形式', '集数', '原作类型', '主要标签', '剧情关系']) {
         const td = document.createElement('td');
-        td.textContent = displayVal(item[field]);
+        if (field === '主要标签') {
+          appendHighlightedText(td, displayVal(item[field]), state.query);
+        } else {
+          td.textContent = displayVal(item[field]);
+        }
         tr.appendChild(td);
       }
 
@@ -786,7 +1125,7 @@
 
         const titleSpan = document.createElement('span');
         titleSpan.className = 'timeline-item-title';
-        titleSpan.textContent = item._title.zh;
+        appendHighlightedText(titleSpan, item._title.zh, state.query);
 
         const metaSpan = document.createElement('span');
         metaSpan.className = 'timeline-item-meta';
@@ -806,17 +1145,28 @@
   }
 
   function applyFiltersAndRender() {
-    const matched = state.items.filter((it) => matchesCriteria(it, null));
+    const searchRes = filterItemsWithFuzzy(state.items, state, state.user);
+    state.isFuzzyFallback = searchRes.isFuzzyFallback;
+
     let timelineData = null;
     if (state.view === 'timeline') {
-      timelineData = buildTimelineGroups(matched);
+      timelineData = buildTimelineGroups(searchRes.items);
       state.filtered = timelineData.flat;
     } else {
-      state.filtered = sortItems(matched);
+      state.filtered = sortItems(searchRes.items);
     }
 
     updateFilterOptions();
+    renderHotTags();
+    renderRecentSearches();
     renderActiveChips();
+
+    if (els.fuzzyNotice) {
+      els.fuzzyNotice.hidden = !state.isFuzzyFallback;
+      if (state.isFuzzyFallback) {
+        els.fuzzyNotice.textContent = `未找到精确匹配「${state.query.trim()}」，已为你容错匹配以下 ${state.filtered.length} 条近似结果。`;
+      }
+    }
 
     const total = state.items.length;
     const shown = state.filtered.length;
@@ -861,6 +1211,13 @@
 
     if (state.activeDetailId) {
       updateDrawerNav(state.activeDetailId);
+    }
+    if (state.tab === 'vendor' && state.vendorSpotlight) {
+      renderVendorView();
+    } else if (state.tab === 'recommend') {
+      renderRecommendView();
+    } else if (state.tab === 'report') {
+      renderReportView();
     }
     syncUrlParams();
   }
@@ -912,6 +1269,18 @@
     if (state.activeDetailId === id) {
       updateDrawerUserState(id);
     }
+  }
+
+  function buildExternalSearchLinks(item) {
+    const subs = item._title ? item._title.subs : splitTitle(item['作品（中/日/英）']).subs;
+    const zh = item._title ? item._title.zh : splitTitle(item['作品（中/日/英）']).zh;
+    const jaTitle = subs[0] || zh;
+    const enOrJa = subs[1] || subs[0] || zh;
+    return {
+      vndb: `https://vndb.org/v?q=${encodeURIComponent(enOrJa)}`,
+      bangumi: `https://bgm.tv/subject_search/${encodeURIComponent(jaTitle)}?cat=all`,
+      anidb: `https://anidb.net/perl-bin/animedb.pl?show=animelist&adb.search=${encodeURIComponent(enOrJa)}&do.search=search`,
+    };
   }
 
   function updateDrawerUserState(id) {
@@ -980,12 +1349,47 @@
       const dt = document.createElement('dt');
       dt.textContent = field;
       const dd = document.createElement('dd');
-      dd.textContent = displayVal(item[field]);
+      const val = displayVal(item[field]);
+      if (field === '原作厂商' && val !== '—') {
+        const vBtn = document.createElement('button');
+        vBtn.type = 'button';
+        vBtn.className = 'vendor-link-btn';
+        vBtn.textContent = `${val} → 查看厂商专题`;
+        vBtn.setAttribute('aria-label', `进入 ${val} 厂商专题`);
+        vBtn.addEventListener('click', () => {
+          closeDetail();
+          openVendorPage(val);
+        });
+        dd.appendChild(vBtn);
+      } else {
+        dd.textContent = val;
+      }
       els.detailFields.append(dt, dd);
+    }
+
+    // External search links
+    const ext = buildExternalSearchLinks(item);
+    els.detailExternalLinks.innerHTML = '';
+    for (const [label, href] of [
+      ['VNDB 检索 ↗', ext.vndb],
+      ['Bangumi 检索 ↗', ext.bangumi],
+      ['AniDB 检索 ↗', ext.anidb],
+    ]) {
+      const a = document.createElement('a');
+      a.className = 'ext-link-btn';
+      a.href = href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = label;
+      a.setAttribute('aria-label', `在新标签页用 ${label.replace(' ↗', '')} 搜索 ${item._title.zh}`);
+      els.detailExternalLinks.appendChild(a);
     }
 
     els.detailBackdrop.hidden = false;
     els.detailDrawer.hidden = false;
+    if (!opts.skipUrlSync) {
+      syncUrlParams();
+    }
     if (!opts.preserveFocus) {
       els.drawerCloseBtn.focus();
     }
@@ -995,10 +1399,62 @@
     state.activeDetailId = null;
     els.detailDrawer.hidden = true;
     els.detailBackdrop.hidden = true;
+    syncUrlParams();
     if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === 'function') {
       state.lastFocusedEl.focus();
       state.lastFocusedEl = null;
     }
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (_) {}
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function copyDetailLink() {
+    if (!state.activeDetailId) return;
+    syncUrlParams();
+    const ok = await copyTextToClipboard(window.location.href);
+    showToast(ok ? `已复制 #${state.activeDetailId} 分享链接` : '复制失败，请从地址栏手动复制');
+  }
+
+  async function shareDetail() {
+    if (!state.activeDetailId) return;
+    const item = state.items.find((it) => it['编号'] === state.activeDetailId);
+    if (!item) return;
+    syncUrlParams();
+    const shareData = {
+      title: `${item._title.zh} (#${item['编号']}) · Galgame 动画化大全`,
+      text: `${item['作品（中/日/英）']}｜${displayVal(item['原作厂商'])}｜动画首播 ${displayVal(item['动画首播'])}`,
+      url: window.location.href,
+    };
+    if (navigator.share && typeof navigator.share === 'function') {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    await copyDetailLink();
   }
 
   function pickRandomWork() {
@@ -1012,9 +1468,578 @@
     openDetail(candidate['编号']);
   }
 
+  // Vendor Spotlight
+  function buildVendorProfile(vendorName, allItems) {
+    const works = allItems
+      .filter((it) => displayVal(it['原作厂商']) === vendorName)
+      .sort((a, b) => (parseInt(a['编号'], 10) || 0) - (parseInt(b['编号'], 10) || 0));
+
+    const appendixCount = works.filter((w) => w._isAppendix).length;
+    const mainCount = works.length - appendixCount;
+
+    const origYears = works.map((w) => w._origYear).filter((y) => y !== null);
+    const animeYears = works.map((w) => w._animeYear).filter((y) => y !== null);
+    const formatSpan = (arr) => {
+      if (arr.length === 0) return '—';
+      const min = Math.min(...arr);
+      const max = Math.max(...arr);
+      return min === max ? String(min) : `${min}–${max}`;
+    };
+
+    const fMap = new Map();
+    const tMap = new Map();
+    for (const w of works) {
+      for (const tok of new Set(w._formatTokens)) {
+        fMap.set(tok, (fMap.get(tok) || 0) + 1);
+      }
+      for (const tok of new Set(w._tagTokens)) {
+        if (tok === '—') continue;
+        tMap.set(tok, (tMap.get(tok) || 0) + 1);
+      }
+    }
+
+    return {
+      vendor: vendorName,
+      total: works.length,
+      mainCount,
+      appendixCount,
+      origSpan: formatSpan(origYears),
+      animeSpan: formatSpan(animeYears),
+      formatCounts: Array.from(fMap.entries()).sort((a, b) => b[1] - a[1]),
+      topTags: Array.from(tMap.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN')),
+      works,
+    };
+  }
+
+  function openVendorPage(vendorName) {
+    if (!vendorName || vendorName === '—') return;
+    state.vendorSpotlight = vendorName;
+    switchTab('vendor');
+  }
+
+  function renderVendorView() {
+    if (!state.vendorSpotlight || state.items.length === 0) return;
+    const profile = buildVendorProfile(state.vendorSpotlight, state.items);
+
+    els.vendorHero.innerHTML = '';
+    const h2 = document.createElement('h2');
+    h2.textContent = profile.vendor;
+    const desc = document.createElement('p');
+    desc.textContent = `共收录 ${profile.total} 部作品（正表 ${profile.mainCount} 部，附录待观察 ${profile.appendixCount} 部）`;
+    els.vendorHero.append(h2, desc);
+
+    els.vendorKpis.innerHTML = '';
+    for (const [label, val] of [
+      ['作品总数', String(profile.total)],
+      ['正表 / 附录', `${profile.mainCount} / ${profile.appendixCount}`],
+      ['原作年份跨度', profile.origSpan],
+      ['动画首播跨度', profile.animeSpan],
+    ]) {
+      const card = document.createElement('div');
+      card.className = 'kpi-card';
+      const lbl = document.createElement('span');
+      lbl.className = 'kpi-card-label';
+      lbl.textContent = label;
+      const num = document.createElement('strong');
+      num.className = 'kpi-card-value';
+      num.textContent = val;
+      card.append(lbl, num);
+      els.vendorKpis.appendChild(card);
+    }
+
+    renderBarChart(els.vendorFormatChart, profile.formatCounts, (fmt) => {
+      clearAllFilters();
+      state.vendor = profile.vendor;
+      state.format = fmt;
+      switchTab('catalog');
+      applyFiltersAndRender();
+    });
+
+    els.vendorTagsCloud.innerHTML = '';
+    if (profile.topTags.length === 0) {
+      els.vendorTagsCloud.textContent = '暂无标签';
+    } else {
+      for (const [tag, cnt] of profile.topTags) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'quick-chip';
+        btn.textContent = `${tag} (${cnt})`;
+        btn.setAttribute('aria-label', `在目录中筛选 ${profile.vendor} 的 ${tag} 作品`);
+        btn.addEventListener('click', () => {
+          clearAllFilters();
+          state.vendor = profile.vendor;
+          state.tag = tag;
+          switchTab('catalog');
+          applyFiltersAndRender();
+        });
+        els.vendorTagsCloud.appendChild(btn);
+      }
+    }
+
+    els.vendorWorksGrid.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    for (const item of profile.works) {
+      frag.appendChild(createWorkCardElement(item, { openOnVendorClick: false }));
+    }
+    els.vendorWorksGrid.appendChild(frag);
+  }
+
+  // Personalized Recommendations
+  function buildRecommendations(allItems, userState, opts = {}) {
+    const { offset = 0, limit = 6 } = opts;
+    const tagWeights = new Map();
+    const tagCounts = new Map();
+    const vendorWeights = new Map();
+    const vendorCounts = new Map();
+    let seedItemCount = 0;
+
+    for (const item of allItems) {
+      const id = item['编号'];
+      const isFav = userState.favorites.has(id);
+      const st = userState.statuses[id] || '';
+      let w = 0;
+      if (isFav) w += 3;
+      if (st === '看过') w += 2.5;
+      else if (st === '在看') w += 2;
+      else if (st === '想看') w += 1;
+
+      if (w > 0) {
+        seedItemCount += 1;
+        const v = displayVal(item['原作厂商']);
+        if (v !== '—') {
+          vendorWeights.set(v, (vendorWeights.get(v) || 0) + w);
+          vendorCounts.set(v, (vendorCounts.get(v) || 0) + 1);
+        }
+        for (const tok of new Set(item._tagTokens)) {
+          if (tok === '—') continue;
+          tagWeights.set(tok, (tagWeights.get(tok) || 0) + w);
+          tagCounts.set(tok, (tagCounts.get(tok) || 0) + 1);
+        }
+      }
+    }
+
+    const unmarked = allItems.filter(
+      (it) => !userState.favorites.has(it['编号']) && !userState.statuses[it['编号']],
+    );
+
+    if (seedItemCount === 0) {
+      // Cold-start fallback: rank by global tag frequency
+      const globalTagFreq = new Map();
+      for (const it of allItems) {
+        for (const tok of new Set(it._tagTokens)) {
+          if (tok === '—') continue;
+          globalTagFreq.set(tok, (globalTagFreq.get(tok) || 0) + 1);
+        }
+      }
+
+      const scored = unmarked.map((item) => {
+        let score = item._isAppendix ? -20 : 0;
+        let topTag = '';
+        let topFreq = 0;
+        for (const tok of new Set(item._tagTokens)) {
+          const f = globalTagFreq.get(tok) || 0;
+          score += f;
+          if (f > topFreq) {
+            topFreq = f;
+            topTag = tok;
+          }
+        }
+        if (item._animeYear !== null) score += 5;
+        return {
+          item,
+          score,
+          reason: topTag
+            ? `热门标签精选：「${topTag}」系高人气代表作（全库 ${topFreq} 部）`
+            : '全库精选推荐作品',
+        };
+      });
+
+      scored.sort(
+        (a, b) =>
+          b.score - a.score ||
+          (parseInt(a.item['编号'], 10) || 0) - (parseInt(b.item['编号'], 10) || 0),
+      );
+      const pool = scored.slice(0, Math.min(24, scored.length));
+      const picked = [];
+      for (let i = 0; i < Math.min(limit, pool.length); i += 1) {
+        picked.push(pool[(offset + i) % pool.length]);
+      }
+      return {
+        mode: 'popular',
+        items: picked,
+        totalPool: pool.length,
+      };
+    }
+
+    const scored = unmarked.map((item) => {
+      let score = item._isAppendix ? -8 : 0;
+      let bestTag = '';
+      let bestTagScore = 0;
+      for (const tok of new Set(item._tagTokens)) {
+        const tw = tagWeights.get(tok) || 0;
+        score += tw;
+        if (tw > bestTagScore) {
+          bestTagScore = tw;
+          bestTag = tok;
+        }
+      }
+      const v = displayVal(item['原作厂商']);
+      const vw = vendorWeights.get(v) || 0;
+      score += vw * 1.1;
+
+      const reasons = [];
+      if (bestTag && bestTagScore > 0) {
+        reasons.push(`因为你收藏/标记了 ${tagCounts.get(bestTag)} 部「${bestTag}」`);
+      }
+      if (vw > 0) {
+        reasons.push(`同厂偏好：${v}（已标记 ${vendorCounts.get(v)} 部）`);
+      }
+      if (reasons.length === 0) {
+        reasons.push('高匹配冷门遗珠推荐');
+      }
+
+      return {
+        item,
+        score,
+        reason: reasons.join(' · '),
+      };
+    });
+
+    scored.sort(
+      (a, b) =>
+        b.score - a.score ||
+        (parseInt(a.item['编号'], 10) || 0) - (parseInt(b.item['编号'], 10) || 0),
+    );
+    const pool = scored.slice(0, Math.min(24, scored.length));
+    const picked = [];
+    for (let i = 0; i < Math.min(limit, pool.length); i += 1) {
+      picked.push(pool[(offset + i) % pool.length]);
+    }
+    return {
+      mode: 'personalized',
+      items: picked,
+      totalPool: pool.length,
+    };
+  }
+
+  function renderRecommendView() {
+    if (!els.recommendGrid || state.items.length === 0) return;
+    const rec = buildRecommendations(state.items, state.user, {
+      offset: state.recommendOffset,
+      limit: 6,
+    });
+
+    els.recommendSubtitle.textContent =
+      rec.mode === 'personalized'
+        ? '个性化推荐：已根据你的收藏与「看过 / 在看 / 想看」偏好动态打分，仅展示尚未标记的作品。'
+        : '暂无个人收藏记录，当前为你按热门标签热度精选代表作；标几部「收藏」或「看过」后将自动切换为专属推荐。';
+
+    els.recommendGrid.innerHTML = '';
+    if (rec.items.length === 0) {
+      const msg = document.createElement('p');
+      msg.textContent = '你已标记全部作品！';
+      els.recommendGrid.appendChild(msg);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const entry of rec.items) {
+      frag.appendChild(createWorkCardElement(entry.item, { reasonText: entry.reason }));
+    }
+    els.recommendGrid.appendChild(frag);
+  }
+
+  // Personal Collection Report & Canvas Share Card
+  function buildCollectionReport(allItems, userState) {
+    const statusCounts = { 想看: 0, 在看: 0, 看过: 0 };
+    const vendorMap = new Map();
+    const tagMap = new Map();
+    const decadeMap = new Map();
+    const markedWorks = [];
+
+    for (const item of allItems) {
+      const id = item['编号'];
+      const isFav = userState.favorites.has(id);
+      const st = userState.statuses[id] || '';
+      if (st && statusCounts[st] !== undefined) {
+        statusCounts[st] += 1;
+      }
+      if (isFav || st) {
+        markedWorks.push({ item, isFav, st });
+        const v = displayVal(item['原作厂商']);
+        if (v !== '—') vendorMap.set(v, (vendorMap.get(v) || 0) + 1);
+        for (const tok of new Set(item._tagTokens)) {
+          if (tok === '—') continue;
+          tagMap.set(tok, (tagMap.get(tok) || 0) + 1);
+        }
+        decadeMap.set(item._decade, (decadeMap.get(item._decade) || 0) + 1);
+      }
+    }
+
+    const total = allItems.length;
+    const watchedCount = statusCounts['看过'];
+    const completionPct = total > 0 ? Math.round((watchedCount / total) * 1000) / 10 : 0;
+
+    return {
+      total,
+      favCount: userState.favorites.size,
+      markedCount: markedWorks.length,
+      statusCounts,
+      completionPct,
+      topVendors: Array.from(vendorMap.entries())
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'))
+        .slice(0, 5),
+      topTags: Array.from(tagMap.entries())
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'))
+        .slice(0, 8),
+      decadeCounts: Array.from(decadeMap.entries()).sort((a, b) => a[0].localeCompare(b[0])),
+      highlightedWorks: markedWorks
+        .sort((a, b) => (b.isFav ? 1 : 0) - (a.isFav ? 1 : 0))
+        .slice(0, 4)
+        .map((x) => x.item),
+    };
+  }
+
+  function renderReportShareCard(canvas, report) {
+    if (!canvas || typeof canvas.getContext !== 'function') return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0d111d');
+    bg.addColorStop(0.55, '#1e1b4b');
+    bg.addColorStop(1, '#4c1d4b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle decorative circles
+    ctx.fillStyle = 'rgba(244, 114, 182, 0.14)';
+    ctx.beginPath();
+    ctx.arc(W - 110, 140, 180, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(129, 140, 248, 0.16)';
+    ctx.beginPath();
+    ctx.arc(120, H - 140, 210, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Header
+    ctx.fillStyle = '#f472b6';
+    ctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
+    ctx.fillText('GALGAME ANIME CATALOG · v2', 56, 82);
+
+    ctx.fillStyle = '#eef2ff';
+    ctx.font = 'bold 46px "Microsoft YaHei", sans-serif';
+    ctx.fillText('我的 Galgame 动画化收藏报告', 56, 142);
+
+    ctx.fillStyle = '#a6b2d1';
+    ctx.font = '22px "Microsoft YaHei", sans-serif';
+    ctx.fillText(`生成日期：${new Date().toISOString().slice(0, 10)} · 总馆藏 ${report.total} 部`, 56, 186);
+
+    // KPI boxes
+    const kpis = [
+      ['个人收藏', `${report.favCount} 部`],
+      ['已看过', `${report.statusCounts['看过']} 部`],
+      ['在看 / 想看', `${report.statusCounts['在看']} / ${report.statusCounts['想看']}`],
+      ['通关进度', `${report.completionPct}%`],
+    ];
+    const boxW = (W - 112 - 36) / 2;
+    const boxH = 122;
+    kpis.forEach(([lbl, val], i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = 56 + col * (boxW + 36);
+      const y = 230 + row * (boxH + 22);
+      ctx.fillStyle = 'rgba(21, 27, 46, 0.85)';
+      ctx.strokeStyle = 'rgba(129, 140, 248, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, boxW, boxH, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#a6b2d1';
+      ctx.font = '22px "Microsoft YaHei", sans-serif';
+      ctx.fillText(lbl, x + 24, y + 44);
+
+      ctx.fillStyle = i === 0 || i === 3 ? '#f472b6' : '#818cf8';
+      ctx.font = 'bold 38px "Microsoft YaHei", sans-serif';
+      ctx.fillText(val, x + 24, y + 96);
+    });
+
+    // Progress bar
+    const py = 524;
+    ctx.fillStyle = '#eef2ff';
+    ctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
+    ctx.fillText(`观看完成度：${report.statusCounts['看过']} / ${report.total} (${report.completionPct}%)`, 56, py);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.beginPath();
+    ctx.roundRect(56, py + 18, W - 112, 20, 10);
+    ctx.fill();
+
+    const fillW = Math.max(16, ((W - 112) * report.completionPct) / 100);
+    const pGrad = ctx.createLinearGradient(56, 0, 56 + fillW, 0);
+    pGrad.addColorStop(0, '#6366f1');
+    pGrad.addColorStop(1, '#ec4899');
+    ctx.fillStyle = pGrad;
+    ctx.beginPath();
+    ctx.roundRect(56, py + 18, fillW, 20, 10);
+    ctx.fill();
+
+    // Favorite vendors & tags
+    let curY = 620;
+    ctx.fillStyle = '#eef2ff';
+    ctx.font = 'bold 26px "Microsoft YaHei", sans-serif';
+    ctx.fillText('最爱原作厂商 Top 5', 56, curY);
+    curY += 42;
+    ctx.fillStyle = '#cbd5f5';
+    ctx.font = '23px "Microsoft YaHei", sans-serif';
+    if (report.topVendors.length === 0) {
+      ctx.fillText('暂未标记作品，快去目录标几部最爱吧', 56, curY);
+      curY += 42;
+    } else {
+      for (const [v, cnt] of report.topVendors) {
+        ctx.fillText(`• ${v}（${cnt} 部）`, 66, curY);
+        curY += 36;
+      }
+    }
+
+    curY += 22;
+    ctx.fillStyle = '#eef2ff';
+    ctx.font = 'bold 26px "Microsoft YaHei", sans-serif';
+    ctx.fillText('偏好标签 Top 8', 56, curY);
+    curY += 42;
+    ctx.fillStyle = '#fbcfe8';
+    ctx.font = '23px "Microsoft YaHei", sans-serif';
+    if (report.topTags.length === 0) {
+      ctx.fillText('—', 66, curY);
+    } else {
+      const tagStr = report.topTags.map(([t, c]) => `#${t}(${c})`).join('   ');
+      // Wrap manually at 28 chars
+      let line = '';
+      for (const part of tagStr.split('   ')) {
+        if ((line + '  ' + part).length > 34) {
+          ctx.fillText(line, 66, curY);
+          curY += 34;
+          line = part;
+        } else {
+          line = line ? `${line}   ${part}` : part;
+        }
+      }
+      if (line) {
+        ctx.fillText(line, 66, curY);
+        curY += 34;
+      }
+    }
+
+    // Highlighted works
+    curY += 24;
+    ctx.fillStyle = '#eef2ff';
+    ctx.font = 'bold 26px "Microsoft YaHei", sans-serif';
+    ctx.fillText('精选足迹', 56, curY);
+    curY += 38;
+    ctx.fillStyle = '#cbd5f5';
+    ctx.font = '22px "Microsoft YaHei", sans-serif';
+    if (report.highlightedWorks.length === 0) {
+      ctx.fillText('暂无已收藏或已标记作品', 66, curY);
+    } else {
+      for (const w of report.highlightedWorks) {
+        ctx.fillText(`#${w['编号']} ${w._title.zh} — ${displayVal(w['原作厂商'])}`, 66, curY);
+        curY += 34;
+      }
+    }
+
+    ctx.fillStyle = '#8d9bbf';
+    ctx.font = '19px "Microsoft YaHei", sans-serif';
+    ctx.fillText('https://fate213.github.io/galgame-catalog/', 56, H - 46);
+  }
+
+  function renderReportView() {
+    if (!els.reportKpis || state.items.length === 0) return;
+    const report = buildCollectionReport(state.items, state.user);
+
+    els.reportSubtitle.textContent =
+      report.markedCount > 0
+        ? `你已记录 ${report.markedCount} 部作品（收藏 ${report.favCount} 部），完成度 ${report.completionPct}%。`
+        : '你尚未标记任何作品；在目录中点击「收藏」或「想看 / 在看 / 看过」即可生成专属报告。';
+
+    els.reportKpis.innerHTML = '';
+    const kpiData = [
+      ['个人收藏', `${report.favCount} 部`, false],
+      ['已看过 / 总进度', `${report.statusCounts['看过']} / ${report.total} (${report.completionPct}%)`, true],
+      ['在看', `${report.statusCounts['在看']} 部`, false],
+      ['想看', `${report.statusCounts['想看']} 部`, false],
+    ];
+    for (const [label, val, hasBar] of kpiData) {
+      const card = document.createElement('div');
+      card.className = 'kpi-card';
+      const lbl = document.createElement('span');
+      lbl.className = 'kpi-card-label';
+      lbl.textContent = label;
+      const num = document.createElement('strong');
+      num.className = 'kpi-card-value';
+      num.textContent = val;
+      card.append(lbl, num);
+      if (hasBar) {
+        const bar = document.createElement('div');
+        bar.className = 'report-progress-bar';
+        const fill = document.createElement('div');
+        fill.className = 'report-progress-fill';
+        fill.style.width = `${Math.min(100, report.completionPct)}%`;
+        bar.appendChild(fill);
+        card.appendChild(bar);
+      }
+      els.reportKpis.appendChild(card);
+    }
+
+    renderBarChart(els.reportVendorsChart, report.topVendors, (v) => {
+      openVendorPage(v);
+    });
+    renderBarChart(els.reportTagsChart, report.topTags, (tag) => {
+      clearAllFilters();
+      state.tag = tag;
+      switchTab('catalog');
+      applyFiltersAndRender();
+    });
+    renderBarChart(els.reportDecadesChart, report.decadeCounts, (dec) => {
+      clearAllFilters();
+      state.decade = dec;
+      switchTab('catalog');
+      applyFiltersAndRender();
+    });
+
+    renderReportShareCard(els.reportShareCanvas, report);
+  }
+
+  function downloadReportCardPng() {
+    if (!els.reportShareCanvas) return;
+    const report = buildCollectionReport(state.items, state.user);
+    renderReportShareCard(els.reportShareCanvas, report);
+    try {
+      const url = els.reportShareCanvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `galgame-collection-report-${new Date().toISOString().slice(0, 10)}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('已生成并下载收藏报告分享图 PNG');
+    } catch (err) {
+      showToast(`生成图片失败：${err.message || 'Canvas 导出错误'}`);
+    }
+  }
+
   function switchTab(tabName) {
-    state.tab = tabName === 'stats' ? 'stats' : 'catalog';
+    const validTabs = new Set(['catalog', 'recommend', 'report', 'stats', 'vendor']);
+    state.tab = validTabs.has(tabName) ? tabName : 'catalog';
+
     els.catalogView.hidden = state.tab !== 'catalog';
+    els.vendorView.hidden = state.tab !== 'vendor';
+    els.recommendView.hidden = state.tab !== 'recommend';
+    els.reportView.hidden = state.tab !== 'report';
     els.statsView.hidden = state.tab !== 'stats';
 
     for (const btn of document.querySelectorAll('.tab-btn')) {
@@ -1023,26 +2048,25 @@
       btn.setAttribute('aria-selected', String(active));
     }
 
-    if (state.tab === 'stats') {
+    if (state.tab === 'stats' && state.items.length > 0) {
       renderStatsCharts();
-    }
-    if (state.activeDetailId) {
-      updateDrawerNav(state.activeDetailId);
+    } else if (state.tab === 'vendor' && state.items.length > 0) {
+      renderVendorView();
+    } else if (state.tab === 'recommend' && state.items.length > 0) {
+      renderRecommendView();
+    } else if (state.tab === 'report' && state.items.length > 0) {
+      renderReportView();
     }
     syncUrlParams();
   }
 
-  function clearSearchOnly() {
-    state.query = '';
-    els.searchInput.value = '';
-    applyFiltersAndRender();
-    els.searchInput.focus();
-  }
-
-  function renderBarChart(container, entries, filterKey) {
+  function renderBarChart(container, entries, onBarClick) {
     container.innerHTML = '';
-    if (entries.length === 0) {
-      container.textContent = '暂无数据';
+    if (!entries || entries.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'section-desc';
+      empty.textContent = '暂无数据';
+      container.appendChild(empty);
       return;
     }
     const maxVal = Math.max(...entries.map((e) => e[1]), 1);
@@ -1050,7 +2074,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'bar-row';
-      btn.title = `点击筛选：${label} (${count})`;
+      btn.title = `点击查看：${label} (${count})`;
       btn.setAttribute('aria-label', `筛选 ${label}，共 ${count} 条`);
 
       const lbl = document.createElement('span');
@@ -1070,10 +2094,14 @@
 
       btn.append(lbl, track, num);
       btn.addEventListener('click', () => {
-        clearAllFilters();
-        state[filterKey] = label;
-        switchTab('catalog');
-        applyFiltersAndRender();
+        if (typeof onBarClick === 'function') {
+          onBarClick(label);
+        } else {
+          clearAllFilters();
+          state[onBarClick] = label;
+          switchTab('catalog');
+          applyFiltersAndRender();
+        }
       });
 
       container.appendChild(btn);
@@ -1081,7 +2109,6 @@
   }
 
   function renderStatsCharts() {
-    // 1. Decade
     const decMap = new Map();
     for (const it of state.items) {
       decMap.set(it._decade, (decMap.get(it._decade) || 0) + 1);
@@ -1089,7 +2116,6 @@
     const decEntries = Array.from(decMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
     renderBarChart(els.chartDecade, decEntries, 'decade');
 
-    // 2. Vendor Top 10
     const vMap = new Map();
     for (const it of state.items) {
       const v = displayVal(it['原作厂商']);
@@ -1100,7 +2126,6 @@
       .slice(0, 10);
     renderBarChart(els.chartVendor, vEntries, 'vendor');
 
-    // 3. Format
     const fMap = new Map();
     for (const it of state.items) {
       for (const tok of new Set(it._formatTokens)) {
@@ -1110,7 +2135,6 @@
     const fEntries = Array.from(fMap.entries()).sort((a, b) => b[1] - a[1]);
     renderBarChart(els.chartFormat, fEntries, 'format');
 
-    // 4. Tag Top 15
     const tMap = new Map();
     for (const it of state.items) {
       for (const tok of new Set(it._tagTokens)) {
@@ -1126,7 +2150,7 @@
 
   function buildExportPayload(userState = state.user) {
     return {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       favorites: Array.from(userState.favorites).sort(),
       statuses: { ...userState.statuses },
@@ -1145,14 +2169,16 @@
     const newFavs = new Set();
     if (Array.isArray(parsed.favorites)) {
       for (const id of parsed.favorites) {
-        if (validIds.has(String(id))) newFavs.add(String(id));
+        const nid = normalizeId(id);
+        if (validIds.has(nid)) newFavs.add(nid);
       }
     }
     const newStatuses = {};
     if (parsed.statuses && typeof parsed.statuses === 'object') {
       for (const [id, st] of Object.entries(parsed.statuses)) {
-        if (validIds.has(String(id)) && ['想看', '在看', '看过'].includes(st)) {
-          newStatuses[String(id)] = st;
+        const nid = normalizeId(id);
+        if (validIds.has(nid) && VALID_STATUSES.has(st)) {
+          newStatuses[nid] = st;
         }
       }
     }
@@ -1229,6 +2255,24 @@
         .join(' ')
         .toLowerCase();
 
+      const rawTokenPool = [
+        item['编号'],
+        title.zh,
+        ...title.subs,
+        vendor,
+        ...tags,
+      ];
+      const fuzzyTokens = new Set();
+      for (const rawStr of rawTokenPool) {
+        const lower = String(rawStr || '').toLowerCase();
+        if (!lower || lower === '—') continue;
+        const compact = lower.replace(/[\s\-_.;:'"!?()（）/／]/g, '');
+        if (compact.length >= 2) fuzzyTokens.add(compact);
+        for (const piece of lower.split(/[\s\-_.;:'"!?()（）/／]+/)) {
+          if (piece.length >= 2) fuzzyTokens.add(piece);
+        }
+      }
+
       return {
         ...item,
         _title: title,
@@ -1241,6 +2285,7 @@
         _gradient: getCoverGradient(item),
         _monogram: getMonogram(title.zh),
         _searchText: searchParts,
+        _fuzzyTokens: Array.from(fuzzyTokens),
       };
     });
   }
@@ -1271,9 +2316,22 @@
       }
       state.raw = data;
       state.items = hydrateItems(data);
+
+      // Re-run migration/cleanup once valid IDs are known
+      const validIds = new Set(state.items.map((it) => it['编号']));
+      const migrated = loadAndMigrateUserState(window.localStorage, validIds);
+      state.user.favorites = migrated.favorites;
+      state.user.statuses = migrated.statuses;
+
       renderTopStats();
       applyFiltersAndRender();
-      if (state.tab === 'stats') renderStatsCharts();
+      switchTab(state.tab);
+
+      if (state.activeDetailId && validIds.has(state.activeDetailId)) {
+        openDetail(state.activeDetailId, { skipUrlSync: true });
+      } else {
+        state.activeDetailId = null;
+      }
     } catch (err) {
       els.loadErrorMsg.textContent = `无法读取同目录的 galgame-catalog-data.json（${err.message}）。请通过静态 HTTP 服务器访问，勿直接用 file:// 协议打开。`;
       els.loadError.hidden = false;
@@ -1283,10 +2341,70 @@
     }
   }
 
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+
+    window.addEventListener('load', () => {
+      navigator.serviceWorker
+        .register('./sw.js', { scope: './' })
+        .then((reg) => {
+          if (reg.waiting) {
+            waitingSwWorker = reg.waiting;
+            els.swUpdateBanner.hidden = false;
+          }
+          reg.addEventListener('updatefound', () => {
+            const newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                waitingSwWorker = newWorker;
+                els.swUpdateBanner.hidden = false;
+              }
+            });
+          });
+        })
+        .catch(() => {});
+    });
+  }
+
+  function handleDrawerFocusTrap(e) {
+    if (els.detailDrawer.hidden || e.key !== 'Tab') return;
+    const focusables = [...els.detailDrawer.querySelectorAll('button:not([disabled]), a[href], select:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((el) => !el.hidden && el.offsetParent !== null);
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !els.detailDrawer.contains(document.activeElement)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last || !els.detailDrawer.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
   function bindEvents() {
     els.themeToggle.addEventListener('click', () => {
       const cur = document.documentElement.getAttribute('data-theme');
       applyTheme(cur === 'dark' ? 'light' : 'dark');
+    });
+
+    els.swReloadBtn.addEventListener('click', () => {
+      if (waitingSwWorker) {
+        waitingSwWorker.postMessage({ type: 'SKIP_WAITING' });
+      } else {
+        window.location.reload();
+      }
+    });
+    els.swDismissBtn.addEventListener('click', () => {
+      els.swUpdateBanner.hidden = true;
     });
 
     els.retryLoadBtn.addEventListener('click', loadCatalogData);
@@ -1294,7 +2412,19 @@
     els.searchInput.addEventListener('input', (e) => {
       state.query = e.target.value;
       applyFiltersAndRender();
+      clearTimeout(recentSearchTimer);
+      const val = state.query.trim();
+      if (val.length >= 2) {
+        recentSearchTimer = setTimeout(() => saveRecentSearch(val), 800);
+      }
     });
+    els.searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && state.query.trim()) {
+        clearTimeout(recentSearchTimer);
+        saveRecentSearch(state.query.trim());
+      }
+    });
+    els.clearRecentBtn.addEventListener('click', clearRecentSearches);
 
     const filterBindings = [
       [els.filterAppendix, 'appendix'],
@@ -1343,6 +2473,8 @@
     els.drawerPrevBtn.addEventListener('click', () => navigateDetail(-1));
     els.drawerNextBtn.addEventListener('click', () => navigateDetail(1));
 
+    els.detailCopyLinkBtn.addEventListener('click', copyDetailLink);
+    els.detailShareBtn.addEventListener('click', shareDetail);
     els.drawerCloseBtn.addEventListener('click', closeDetail);
     els.detailBackdrop.addEventListener('click', closeDetail);
 
@@ -1358,6 +2490,29 @@
       });
     }
 
+    els.vendorBackBtn.addEventListener('click', () => {
+      state.vendorSpotlight = '';
+      switchTab('catalog');
+    });
+    els.vendorCopyLinkBtn.addEventListener('click', async () => {
+      syncUrlParams();
+      const ok = await copyTextToClipboard(window.location.href);
+      showToast(ok ? '已复制厂商专题链接' : '复制失败');
+    });
+    els.vendorOpenCatalogBtn.addEventListener('click', () => {
+      clearAllFilters();
+      state.vendor = state.vendorSpotlight;
+      switchTab('catalog');
+      applyFiltersAndRender();
+    });
+
+    els.refreshRecommendBtn.addEventListener('click', () => {
+      state.recommendOffset += 6;
+      renderRecommendView();
+    });
+
+    els.downloadReportBtn.addEventListener('click', downloadReportCardPng);
+
     els.exportUserBtn.addEventListener('click', exportUserBackup);
     els.importUserBtn.addEventListener('click', () => els.importUserFile.click());
     els.importUserFile.addEventListener('change', (e) => {
@@ -1369,6 +2524,8 @@
     els.mobileFilterBackdrop.addEventListener('click', closeMobileFilters);
 
     document.addEventListener('keydown', (e) => {
+      handleDrawerFocusTrap(e);
+
       if (e.key === 'Escape') {
         if (!els.detailDrawer.hidden) {
           closeDetail();
@@ -1400,6 +2557,9 @@
   }
 
   function cacheElements() {
+    els.swUpdateBanner = $('sw-update-banner');
+    els.swReloadBtn = $('sw-reload-btn');
+    els.swDismissBtn = $('sw-dismiss-btn');
     els.themeToggle = $('theme-toggle');
     els.randomBtn = $('random-btn');
     els.statTotal = $('stat-total');
@@ -1411,6 +2571,9 @@
     els.loadErrorMsg = $('load-error-msg');
     els.retryLoadBtn = $('retry-load-btn');
     els.catalogView = $('catalog-view');
+    els.vendorView = $('vendor-view');
+    els.recommendView = $('recommend-view');
+    els.reportView = $('report-view');
     els.statsView = $('stats-view');
     els.filterPanel = $('filter-panel');
     els.mobileFilterBackdrop = $('mobile-filter-backdrop');
@@ -1435,6 +2598,11 @@
     els.importUserBtn = $('import-user-btn');
     els.importUserFile = $('import-user-file');
     els.searchInput = $('search-input');
+    els.hotTagsList = $('hot-tags-list');
+    els.recentSearchesRow = $('recent-searches-row');
+    els.recentSearchesList = $('recent-searches-list');
+    els.clearRecentBtn = $('clear-recent-btn');
+    els.fuzzyNotice = $('fuzzy-notice');
     els.sortSelect = $('sort-select');
     els.resultSummary = $('result-summary');
     els.activeChips = $('active-chips');
@@ -1445,6 +2613,24 @@
     els.timelineBanner = $('timeline-banner');
     els.timelineList = $('timeline-list');
     els.emptyState = $('empty-state');
+    els.vendorBackBtn = $('vendor-back-btn');
+    els.vendorCopyLinkBtn = $('vendor-copy-link-btn');
+    els.vendorOpenCatalogBtn = $('vendor-open-catalog-btn');
+    els.vendorHero = $('vendor-hero');
+    els.vendorKpis = $('vendor-kpis');
+    els.vendorFormatChart = $('vendor-format-chart');
+    els.vendorTagsCloud = $('vendor-tags-cloud');
+    els.vendorWorksGrid = $('vendor-works-grid');
+    els.recommendSubtitle = $('recommend-subtitle');
+    els.refreshRecommendBtn = $('refresh-recommend-btn');
+    els.recommendGrid = $('recommend-grid');
+    els.reportSubtitle = $('report-subtitle');
+    els.downloadReportBtn = $('download-report-btn');
+    els.reportKpis = $('report-kpis');
+    els.reportVendorsChart = $('report-vendors-chart');
+    els.reportTagsChart = $('report-tags-chart');
+    els.reportDecadesChart = $('report-decades-chart');
+    els.reportShareCanvas = $('report-share-canvas');
     els.chartDecade = $('chart-decade');
     els.chartVendor = $('chart-vendor');
     els.chartFormat = $('chart-format');
@@ -1463,8 +2649,11 @@
     els.detailCoverCode = $('detail-cover-code');
     els.detailTitle = $('detail-title');
     els.detailSubtitles = $('detail-subtitles');
+    els.detailCopyLinkBtn = $('detail-copy-link-btn');
+    els.detailShareBtn = $('detail-share-btn');
     els.detailFavBtn = $('detail-fav-btn');
     els.detailFields = $('detail-fields');
+    els.detailExternalLinks = $('detail-external-links');
     els.toast = $('toast');
   }
 
@@ -1472,8 +2661,10 @@
     cacheElements();
     loadTheme();
     loadUserState();
+    loadRecentSearches();
     readUrlParams();
     bindEvents();
+    registerServiceWorker();
     switchTab(state.tab);
     loadCatalogData();
   }
@@ -1484,12 +2675,24 @@
 
   const core = {
     ALL_FIELDS,
+    USER_STATE_KEY,
     displayVal,
+    normalizeId,
     splitTitle,
     splitTokens,
     parseYear,
     getDecade,
     isAppendix,
+    levenshtein,
+    fuzzyMatchesQuery,
+    filterItemsWithFuzzy,
+    loadAndMigrateUserState,
+    parseUrlState,
+    buildUrlQuery,
+    buildExternalSearchLinks,
+    buildVendorProfile,
+    buildRecommendations,
+    buildCollectionReport,
     hydrateItems,
     matchesCriteria,
     sortItems,

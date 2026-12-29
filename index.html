@@ -3,10 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#151b2e" />
+  <meta name="description" content="Galgame 动画化大全个人收藏检索站（v2 支持离线 PWA、深链分享、厂商专题、猜你想看与收藏报告）" />
   <title>Galgame 动画化大全 · 个人收藏检索站</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <div id="sw-update-banner" class="update-banner" role="status" aria-live="polite" hidden>
+    <span>发现新版本内容，点击刷新即可加载最新页面与数据。</span>
+    <div class="update-banner-actions">
+      <button type="button" id="sw-reload-btn" class="btn btn-small btn-accent" aria-label="刷新应用到最新版本">有新版本，点击刷新</button>
+      <button type="button" id="sw-dismiss-btn" class="btn btn-small btn-ghost" aria-label="稍后提醒">稍后</button>
+    </div>
+  </div>
+
   <header class="site-header">
     <div class="container header-inner">
       <div class="brand">
@@ -19,8 +32,10 @@
 
       <nav class="header-actions" aria-label="主导航与工具">
         <div class="tab-switch" role="tablist" aria-label="页面视图切换">
-          <button type="button" class="tab-btn is-active" data-tab="catalog" role="tab" aria-selected="true">索引目录</button>
-          <button type="button" class="tab-btn" data-tab="stats" role="tab" aria-selected="false">数据统计</button>
+          <button type="button" class="tab-btn is-active" data-tab="catalog" role="tab" aria-selected="true" aria-label="索引目录">索引目录</button>
+          <button type="button" class="tab-btn" data-tab="recommend" role="tab" aria-selected="false" aria-label="猜你想看推荐">猜你想看</button>
+          <button type="button" class="tab-btn" data-tab="report" role="tab" aria-selected="false" aria-label="我的收藏报告">我的报告</button>
+          <button type="button" class="tab-btn" data-tab="stats" role="tab" aria-selected="false" aria-label="数据统计">数据统计</button>
         </div>
 
         <button type="button" id="random-btn" class="btn btn-accent" title="随机抽取一部作品" aria-label="随机抽取一部作品">
@@ -63,7 +78,7 @@
         <strong>数据加载失败</strong>
         <p id="load-error-msg">无法读取同目录的 galgame-catalog-data.json。</p>
       </div>
-      <button type="button" id="retry-load-btn" class="btn btn-accent">重试加载</button>
+      <button type="button" id="retry-load-btn" class="btn btn-accent" aria-label="重试加载数据">重试加载</button>
     </div>
 
     <section id="catalog-view" class="catalog-layout">
@@ -143,7 +158,7 @@
               type="search"
               id="search-input"
               class="search-input"
-              placeholder="搜索中/日/英标题、厂商、标签、编号（按 / 聚焦）"
+              placeholder="搜索中/日/英标题、厂商、标签、编号（按 / 聚焦，支持轻微拼写容错）"
               autocomplete="off"
               aria-label="搜索作品"
             />
@@ -172,6 +187,20 @@
             </div>
           </div>
         </div>
+
+        <div class="search-quick-bar" aria-label="快捷标签与最近搜索">
+          <div class="quick-row">
+            <span class="quick-label">热门标签：</span>
+            <div id="hot-tags-list" class="quick-chips"></div>
+          </div>
+          <div id="recent-searches-row" class="quick-row" hidden>
+            <span class="quick-label">最近搜索：</span>
+            <div id="recent-searches-list" class="quick-chips"></div>
+            <button type="button" id="clear-recent-btn" class="btn-link" aria-label="清空最近搜索记录">清空历史</button>
+          </div>
+        </div>
+
+        <div id="fuzzy-notice" class="fuzzy-notice" role="status" aria-live="polite" hidden></div>
 
         <div class="results-bar">
           <div id="result-summary" class="result-summary">正在加载数据…</div>
@@ -215,6 +244,78 @@
             <button type="button" id="empty-clear-btn" class="btn btn-accent" aria-label="清空全部搜索和筛选条件">清空全部筛选</button>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section id="vendor-view" class="vendor-section" hidden aria-label="厂商专题">
+      <div class="section-top-bar">
+        <button type="button" id="vendor-back-btn" class="btn btn-outline" aria-label="返回索引目录">← 返回目录</button>
+        <div class="section-top-actions">
+          <button type="button" id="vendor-copy-link-btn" class="btn btn-small btn-outline" aria-label="复制厂商专题链接">复制专题链接</button>
+          <button type="button" id="vendor-open-catalog-btn" class="btn btn-small btn-accent" aria-label="在目录中筛选此厂商">在目录中查看</button>
+        </div>
+      </div>
+      <div id="vendor-hero" class="vendor-hero"></div>
+      <div id="vendor-kpis" class="vendor-kpis"></div>
+      <div class="vendor-charts-row">
+        <article class="chart-card">
+          <h3>动画形式分布</h3>
+          <div id="vendor-format-chart" class="bar-chart"></div>
+        </article>
+        <article class="chart-card">
+          <h3>常用标签</h3>
+          <div id="vendor-tags-cloud" class="vendor-tags-cloud"></div>
+        </article>
+      </div>
+      <div class="vendor-works-wrap">
+        <h3>收录作品列表</h3>
+        <div id="vendor-works-grid" class="card-grid"></div>
+      </div>
+    </section>
+
+    <section id="recommend-view" class="recommend-section" hidden aria-label="猜你想看推荐">
+      <div class="section-top-bar">
+        <div>
+          <h2 class="section-heading">猜你想看</h2>
+          <p id="recommend-subtitle" class="section-desc">根据你的收藏与观看偏好推荐尚未标记的作品。</p>
+        </div>
+        <button type="button" id="refresh-recommend-btn" class="btn btn-accent" aria-label="换一批推荐作品">换一批</button>
+      </div>
+      <div id="recommend-grid" class="recommend-grid"></div>
+    </section>
+
+    <section id="report-view" class="report-section" hidden aria-label="我的收藏报告">
+      <div class="section-top-bar">
+        <div>
+          <h2 class="section-heading">我的收藏报告</h2>
+          <p id="report-subtitle" class="section-desc">基于本地浏览器收藏与观看状态实时生成。</p>
+        </div>
+        <div class="section-top-actions">
+          <button type="button" id="download-report-btn" class="btn btn-accent" aria-label="生成并下载分享卡片 PNG">生成分享图 (PNG)</button>
+        </div>
+      </div>
+
+      <div id="report-kpis" class="report-kpis"></div>
+
+      <div class="charts-grid">
+        <article class="chart-card">
+          <h3>最爱原作厂商 Top 5</h3>
+          <div id="report-vendors-chart" class="bar-chart"></div>
+        </article>
+        <article class="chart-card">
+          <h3>偏好标签 Top 8</h3>
+          <div id="report-tags-chart" class="bar-chart"></div>
+        </article>
+        <article class="chart-card">
+          <h3>已标记作品首播年代分布</h3>
+          <div id="report-decades-chart" class="bar-chart"></div>
+        </article>
+        <article class="chart-card">
+          <h3>分享图预览（纯文字渐变卡片）</h3>
+          <div class="canvas-preview-wrap">
+            <canvas id="report-share-canvas" width="900" height="1200" aria-label="收藏报告分享卡片预览"></canvas>
+          </div>
+        </article>
       </div>
     </section>
 
@@ -272,6 +373,11 @@
       <h2 id="detail-title" class="detail-title">—</h2>
       <p id="detail-subtitles" class="detail-subtitles">—</p>
 
+      <div class="detail-share-bar">
+        <button type="button" id="detail-copy-link-btn" class="btn btn-small btn-outline" aria-label="复制当前条目深链">复制链接</button>
+        <button type="button" id="detail-share-btn" class="btn btn-small btn-outline" aria-label="分享当前条目">系统分享</button>
+      </div>
+
       <div class="detail-user-bar">
         <button type="button" id="detail-fav-btn" class="btn btn-outline" aria-label="切换收藏状态" aria-pressed="false">收藏</button>
         <div class="status-pills" role="group" aria-label="观看状态">
@@ -283,6 +389,11 @@
       </div>
 
       <dl id="detail-fields" class="detail-fields"></dl>
+
+      <div class="detail-external-box">
+        <h3 class="detail-ext-title">外部数据库站内搜索</h3>
+        <div id="detail-external-links" class="detail-external-links"></div>
+      </div>
     </div>
   </aside>
 
