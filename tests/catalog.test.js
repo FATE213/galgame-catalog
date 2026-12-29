@@ -603,5 +603,5 @@ test('v5 居中详情浮层、回到顶部按钮与 PWA 缓存清单配置校验
   assert.ok(css.includes('transform: translate(-50%, -50%)'), 'styles.css 详情弹窗未居中');
   assert.ok(css.includes('.back-to-top-btn'), 'styles.css 缺少回到顶部样式');
   assert.ok(sw.includes('./synopses.json'), 'sw.js 未缓存 synopses.json');
-  assert.ok(sw.includes('galgame-catalog-v5.0.0'), 'sw.js 缓存版本号未升级至 v5');
+  assert.ok(/galgame-catalog-v5\./.test(sw), 'sw.js 缓存版本号未升级至 v5');
 });

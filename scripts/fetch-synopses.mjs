@@ -426,6 +426,13 @@ async function main() {
   }
 
   await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+  // 人工汉化覆盖优先，避免重跑时被英文原文覆盖
+  try {
+    const overrides = JSON.parse(await fs.readFile(path.join(ROOT_DIR, 'scripts', 'synopsis-overrides.json'), 'utf-8'));
+    for (const rec of outResults) {
+      if (rec && overrides[rec.id]) { rec.synopsis = overrides[rec.id]; rec.lang = 'zh'; }
+    }
+  } catch (_) {}
   await fs.writeFile(CACHE_PATH, JSON.stringify(cache), 'utf-8');
   await fs.writeFile(OUT_PATH, JSON.stringify(outResults, null, 2) + '\n', 'utf-8');
 
