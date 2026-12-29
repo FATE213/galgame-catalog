@@ -639,7 +639,7 @@
     const appCnt = appBase.filter((it) => it._isAppendix).length;
     populateSelect(
       els.filterAppendix,
-      `全部 (${appBase.length})`,
+      '全部',
       [
         { value: 'main', label: '仅正表（正式动画化/衍生）', count: mainCnt },
         { value: 'appendix', label: '仅附录（未动画化/待观察）', count: appCnt },
@@ -657,7 +657,7 @@
     }
     populateSelect(
       els.filterChapter,
-      `全部章节 (${chBase.length})`,
+      '全部章节',
       Array.from(chMap.entries()).map(([k, c]) => ({ value: k, label: k, count: c })),
       state.chapter,
     );
@@ -675,7 +675,7 @@
     const vOpts = Array.from(vMap.entries())
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'))
       .map(([k, c]) => ({ value: k, label: k, count: c }));
-    populateSelect(els.filterVendor, `全部厂商 (${vBase.length})`, vOpts, state.vendor);
+    populateSelect(els.filterVendor, '全部厂商', vOpts, state.vendor);
 
     const fBase = state.items.filter((it) => matchesCriteria(it, 'format'));
     const fMap = new Map();
@@ -692,7 +692,7 @@
     const fOpts = Array.from(fMap.entries())
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'))
       .map(([k, c]) => ({ value: k, label: k, count: c }));
-    populateSelect(els.filterFormat, `全部形式 (${fBase.length})`, fOpts, state.format);
+    populateSelect(els.filterFormat, '全部形式', fOpts, state.format);
 
     const tBase = state.items.filter((it) => matchesCriteria(it, 'type'));
     const tMap = new Map();
@@ -707,7 +707,7 @@
     const tOpts = Array.from(tMap.entries())
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'))
       .map(([k, c]) => ({ value: k, label: k, count: c }));
-    populateSelect(els.filterType, `全部类型 (${tBase.length})`, tOpts, state.type);
+    populateSelect(els.filterType, '全部类型', tOpts, state.type);
 
     const tagBase = state.items.filter((it) => matchesCriteria(it, 'tag'));
     const tagMap = new Map();
@@ -724,7 +724,7 @@
     const tagOpts = Array.from(tagMap.entries())
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'))
       .map(([k, c]) => ({ value: k, label: k, count: c }));
-    populateSelect(els.filterTag, `全部标签 (${tagBase.length})`, tagOpts, state.tag);
+    populateSelect(els.filterTag, '全部标签', tagOpts, state.tag);
 
     const dBase = state.items.filter((it) => matchesCriteria(it, 'decade'));
     const dMap = new Map();
@@ -737,7 +737,7 @@
     const dOpts = Array.from(dMap.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([k, c]) => ({ value: k, label: k, count: c }));
-    populateSelect(els.filterDecade, `全部年代 (${dBase.length})`, dOpts, state.decade);
+    populateSelect(els.filterDecade, '全部年代', dOpts, state.decade);
 
     const wBase = state.items.filter((it) => matchesCriteria(it, 'watchStatus'));
     const wCounts = { 想看: 0, 在看: 0, 看过: 0, __unmarked__: 0 };
@@ -748,7 +748,7 @@
     }
     populateSelect(
       els.filterWatchStatus,
-      `全部观看状态 (${wBase.length})`,
+      '全部观看状态',
       [
         { value: '想看', label: '想看', count: wCounts['想看'] },
         { value: '在看', label: '在看', count: wCounts['在看'] },

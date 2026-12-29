@@ -2495,3 +2495,18 @@ html[data-theme="light"] .card-footer {
     box-shadow: none;
   }
 }
+
+/* Compact filter panel: two-column grid, tighter controls */
+.filter-panel { padding: 14px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; align-content: start; }
+.filter-panel-head { margin-bottom: 10px; grid-column: 1 / -1; }
+.filter-panel .filter-group { margin-bottom: 10px; min-width: 0; }
+.filter-panel > .filter-divider,
+.filter-panel > .filter-group:nth-child(10),
+.filter-panel > .filter-group:nth-child(12) { grid-column: 1 / -1; }
+.filter-label { font-size: 11px; margin-bottom: 3px; }
+.filter-select { padding: 5px 7px; font-size: 12.5px; }
+.filter-divider { margin: 2px 0 10px; }
+.checkbox-row { margin-bottom: 5px; font-size: 12.5px; }
+@media (max-width: 820px) {
+  .filter-panel { width: min(340px, 90vw); }
+}
