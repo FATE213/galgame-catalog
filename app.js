@@ -237,10 +237,16 @@
 
   function applyTheme(theme, save = true) {
     document.documentElement.setAttribute('data-theme', theme);
-    els.themeToggle.textContent = theme === 'dark' ? '浅色模式' : '深色模式';
+    if (els.themeToggleLabel) {
+      els.themeToggleLabel.textContent = theme === 'dark' ? '浅色模式' : '深色模式';
+    } else if (els.themeToggle) {
+      els.themeToggle.textContent = theme === 'dark' ? '浅色模式' : '深色模式';
+    }
+    if (els.themeIconSun) els.themeIconSun.hidden = theme !== 'dark';
+    if (els.themeIconMoon) els.themeIconMoon.hidden = theme === 'dark';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#151b2e' : '#ffffff');
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0b0e18' : '#f6f7fb');
     }
     if (save) {
       try {
@@ -945,10 +951,15 @@
     let backdropImg = null;
     if (withBackdrop) {
       backdropImg = document.createElement('img');
-      backdropImg.className = 'detail-cover-backdrop';
+      backdropImg.className = imgClass === 'detail-cover-img' ? 'detail-cover-backdrop' : 'card-cover-backdrop';
       backdropImg.alt = '';
       backdropImg.setAttribute('aria-hidden', 'true');
+      backdropImg.decoding = 'async';
       backdropImg.referrerPolicy = 'no-referrer';
+      if (lazy) {
+        backdropImg.loading = 'lazy';
+      }
+      backdropImg.addEventListener('error', () => backdropImg.remove());
       backdropImg.src = cov.cover_url;
       containerEl.appendChild(backdropImg);
     }
@@ -1006,22 +1017,25 @@
     mono.className = 'cover-monogram';
     mono.textContent = item._monogram;
 
-    const topRight = document.createElement('div');
-    topRight.className = 'cover-top-right';
+    const topLeft = document.createElement('div');
+    topLeft.className = 'cover-top-left';
     const idPill = document.createElement('span');
     idPill.className = 'cover-id';
     idPill.textContent = `#${id}`;
-    topRight.appendChild(idPill);
+    topLeft.appendChild(idPill);
 
+    const topRight = document.createElement('div');
+    topRight.className = 'cover-top-right';
     if (item._isAppendix) {
       const appPill = document.createElement('span');
       appPill.className = 'cover-appendix';
-      appPill.textContent = '附录待观察';
+      appPill.textContent = '附录';
+      appPill.title = '附录待观察';
       topRight.appendChild(appPill);
     }
 
-    cover.append(mono, topRight);
-    attachCoverVisual(cover, item, { imgClass: 'card-cover-img', compact: false, lazy: true });
+    cover.append(mono, topLeft, topRight);
+    attachCoverVisual(cover, item, { imgClass: 'card-cover-img', compact: false, lazy: true, withBackdrop: true });
 
     const body = document.createElement('div');
     body.className = 'card-body';
@@ -1068,11 +1082,11 @@
     }
 
     const metaVals = [
-      `首播: ${displayVal(item['动画首播'])}`,
-      `形式: ${displayVal(item['动画形式'])}`,
-      `集数: ${displayVal(item['集数'])}`,
+      displayVal(item['动画首播']),
+      displayVal(item['动画形式']),
     ];
     for (const mv of metaVals) {
+      if (mv === '—') continue;
       const span = document.createElement('span');
       span.className = 'meta-badge';
       span.textContent = mv;
@@ -1082,11 +1096,22 @@
 
     const tagsWrap = document.createElement('div');
     tagsWrap.className = 'card-tags';
-    for (const tag of item._tagTokens) {
+    const qLower = String(query || '').trim().toLowerCase();
+    const sortedTags = qLower
+      ? [...item._tagTokens].sort((a, b) => (b.toLowerCase().includes(qLower) ? 1 : 0) - (a.toLowerCase().includes(qLower) ? 1 : 0))
+      : item._tagTokens;
+    const maxTags = sortedTags.slice(0, 3);
+    for (const tag of maxTags) {
       const tp = document.createElement('span');
       tp.className = 'tag-pill';
       appendHighlightedText(tp, tag, query);
       tagsWrap.appendChild(tp);
+    }
+    if (sortedTags.length > 3) {
+      const more = document.createElement('span');
+      more.className = 'tag-pill tag-pill-more';
+      more.textContent = `+${sortedTags.length - 3}`;
+      tagsWrap.appendChild(more);
     }
     body.appendChild(tagsWrap);
 
@@ -1096,7 +1121,20 @@
     const favBtn = document.createElement('button');
     favBtn.type = 'button';
     favBtn.className = `mini-fav-btn${isFav ? ' is-fav' : ''}`;
-    favBtn.textContent = isFav ? '已收藏' : '收藏';
+    const heartSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    heartSvg.setAttribute('viewBox', '0 0 24 24');
+    heartSvg.setAttribute('width', '13');
+    heartSvg.setAttribute('height', '13');
+    heartSvg.setAttribute('aria-hidden', 'true');
+    heartSvg.setAttribute('fill', isFav ? 'currentColor' : 'none');
+    heartSvg.setAttribute('stroke', 'currentColor');
+    heartSvg.setAttribute('stroke-width', '2');
+    const heartPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    heartPath.setAttribute('d', 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z');
+    heartSvg.appendChild(heartPath);
+    const favTxt = document.createElement('span');
+    favTxt.textContent = isFav ? '已收藏' : '收藏';
+    favBtn.append(heartSvg, favTxt);
     favBtn.setAttribute('aria-label', `${isFav ? '取消收藏' : '收藏'}《${item._title.zh}》`);
     favBtn.setAttribute('aria-pressed', String(isFav));
     favBtn.addEventListener('click', (e) => {
@@ -1137,9 +1175,11 @@
   function renderCards(items) {
     els.cardGrid.innerHTML = '';
     const frag = document.createDocumentFragment();
-    for (const item of items) {
-      frag.appendChild(createWorkCardElement(item, { query: state.query }));
-    }
+    items.forEach((item, idx) => {
+      const el = createWorkCardElement(item, { query: state.query });
+      el.style.setProperty('--stagger', String(Math.min(idx, 11)));
+      frag.appendChild(el);
+    });
     els.cardGrid.appendChild(frag);
   }
 
@@ -1428,6 +1468,7 @@
     const total = state.items.length;
     const shown = state.filtered.length;
     els.resultSummary.textContent = `显示 ${shown} / ${total} 条记录`;
+    if (els.skeletonGrid) els.skeletonGrid.hidden = true;
 
     const isEmpty = shown === 0;
     els.emptyState.hidden = !isEmpty;
@@ -2602,16 +2643,46 @@
     });
   }
 
+  function renderHeroCollage(items) {
+    if (!els.heroCollage) return;
+    els.heroCollage.innerHTML = '';
+    // Only non-NSFW covers enter the hero collage
+    const safeItems = items.filter((it) => !isNsfwCover(it) && it._cover && it._cover.cover_url);
+    if (safeItems.length === 0) return;
+
+    const targetCount = Math.min(14, safeItems.length);
+    const step = Math.max(1, Math.floor(safeItems.length / targetCount));
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < targetCount; i += 1) {
+      const item = safeItems[(i * step) % safeItems.length];
+      const img = document.createElement('img');
+      img.className = 'hero-collage-img';
+      img.alt = '';
+      img.setAttribute('aria-hidden', 'true');
+      img.loading = 'eager';
+      img.decoding = 'async';
+      img.referrerPolicy = 'no-referrer';
+      img.addEventListener('error', () => img.remove());
+      img.src = item._cover.cover_url;
+      frag.appendChild(img);
+    }
+    els.heroCollage.appendChild(frag);
+  }
+
   function renderTopStats() {
     const total = state.items.length;
     const appendixCount = state.items.filter((it) => it._isAppendix).length;
     const mainCount = total - appendixCount;
     const vendorCount = new Set(state.items.map((it) => displayVal(it['原作厂商']))).size;
+    const animeYears = state.items.map((it) => it._animeYear).filter((y) => y !== null);
 
     els.statTotal.textContent = String(total);
     els.statMain.textContent = String(mainCount);
     els.statAppendix.textContent = String(appendixCount);
     els.statVendors.textContent = String(vendorCount);
+    if (els.statSpan && animeYears.length > 0) {
+      els.statSpan.textContent = `${Math.min(...animeYears)}–${Math.max(...animeYears)}`;
+    }
     updateUserStats();
   }
 
@@ -2646,6 +2717,7 @@
       state.user.statuses = migrated.statuses;
 
       renderTopStats();
+      renderHeroCollage(state.items);
       applyFiltersAndRender();
       switchTab(state.tab);
 
@@ -2655,6 +2727,7 @@
         state.activeDetailId = null;
       }
     } catch (err) {
+      if (els.skeletonGrid) els.skeletonGrid.hidden = true;
       els.loadErrorMsg.textContent = `无法读取同目录的 galgame-catalog-data.json（${err.message}）。请通过静态 HTTP 服务器访问，勿直接用 file:// 协议打开。`;
       els.loadError.hidden = false;
       els.resultSummary.textContent = '数据加载失败';
@@ -2853,6 +2926,14 @@
     els.closeMobileFilters.addEventListener('click', closeMobileFilters);
     els.mobileFilterBackdrop.addEventListener('click', closeMobileFilters);
 
+    if (els.siteHeader) {
+      const onScroll = () => {
+        els.siteHeader.classList.toggle('is-scrolled', window.scrollY > 24);
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+    }
+
     document.addEventListener('keydown', (e) => {
       handleDrawerFocusTrap(e);
 
@@ -2890,13 +2971,20 @@
     els.swUpdateBanner = $('sw-update-banner');
     els.swReloadBtn = $('sw-reload-btn');
     els.swDismissBtn = $('sw-dismiss-btn');
+    els.siteHeader = $('site-header');
     els.themeToggle = $('theme-toggle');
+    els.themeToggleLabel = $('theme-toggle-label');
+    els.themeIconSun = $('theme-icon-sun');
+    els.themeIconMoon = $('theme-icon-moon');
     els.randomBtn = $('random-btn');
+    els.heroCollage = $('hero-collage');
     els.statTotal = $('stat-total');
     els.statMain = $('stat-main');
     els.statAppendix = $('stat-appendix');
     els.statVendors = $('stat-vendors');
+    els.statSpan = $('stat-span');
     els.statFavs = $('stat-favs');
+    els.skeletonGrid = $('skeleton-grid');
     els.loadError = $('load-error');
     els.loadErrorMsg = $('load-error-msg');
     els.retryLoadBtn = $('retry-load-btn');
