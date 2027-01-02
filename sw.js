@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'galgame-catalog-v5.0.1';
+const CACHE_VERSION = 'galgame-catalog-v5.0.2';
 const COVER_CACHE = 'galgame-covers-v5';
 const MAX_COVER_CACHE = 80;
 const COVER_HOSTS = new Set(['lain.bgm.tv', 't.vndb.org']);
@@ -14,7 +14,8 @@ const SHELL_ASSETS = [
   './covers.json',
   './synopses.json',
   './manifest.webmanifest',
-  './icons/icon.svg',
+  './icons/favicon.png',
+  './icons/brand-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];

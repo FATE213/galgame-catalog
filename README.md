@@ -13,7 +13,7 @@ galgame-catalog/
 ├── app.js                      # 核心检索（含简介索引）/筛选/推荐/专题/报告/海报与详情逻辑
 ├── sw.js                       # Service Worker（外壳/JSON 预缓存 + 外链封面运行时缓存）
 ├── manifest.webmanifest        # PWA 应用清单（适配 GitHub Pages 子路径）
-├── icons/                      # 自绘无版权鲸鱼图标与 PNG 图标（icon.svg / 192 / 512）
+├── icons/                      # 网站与 PWA 图标（favicon.png / brand-icon.png / 192 / 512）
 ├── galgame-catalog-data.json   # 唯一目录数据源（145 条原始 JSON，未改写）
 ├── covers.json                 # 外链封面映射表（145/145 条远程 URL 与置信度）
 ├── cover-audit-report.md       # 145 条作品封面匹配明细审计表
@@ -115,5 +115,5 @@ node --test tests/catalog.test.js
 
 ## 开源许可与版权声明
 
-- 本项目的网页源码（`index.html`、`styles.css`、`app.js`、`sw.js`）、工具测试脚本及自绘鲸鱼图标基于 [MIT License](./LICENSE) 开源。
-- 仓库内的作品封面外链（`covers.json`）与剧情简介文本（`synopses.json`）仅用于非商业性个人资料索引与检索展示，相应版权归原作品权利方以及 Bangumi / VNDB 贡献者所有，不适用上述 MIT 授权。如有版权疑义可随时联系移除。
+- 本项目的网页源码（`index.html`、`styles.css`、`app.js`、`sw.js`）与工具测试脚本基于 [MIT License](./LICENSE) 开源。
+- 仓库内的站点展示图标、作品封面外链（`covers.json`）与剧情简介文本（`synopses.json`）仅用于非商业性个人资料索引与检索展示，相应版权归原作品权利方以及 Bangumi / VNDB 贡献者所有，不适用上述 MIT 授权。如有版权疑义可随时联系移除。
