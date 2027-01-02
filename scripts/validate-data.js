@@ -22,6 +22,8 @@ const EXPECTED_FIELDS = [
 ];
 
 const CANONICAL_RELATIONS = new Set(['同剧情', '原创剧情', '分线改编', '仅衍生', '—']);
+// 经人工核验的跨媒介逆向条目（如先有同 IP 漫画改编动画，后发售合作 Galgame）
+const REVERSE_MEDIA_IDS = new Set(['146']);
 
 function main() {
   const rawText = fs.readFileSync(DATA_PATH, 'utf-8');
@@ -35,11 +37,11 @@ function main() {
     console.error('ERROR: 根节点不是数组');
     process.exit(1);
   }
-  if (data.length !== 145) {
-    errors.push(`总条数异常：期望 145 条，实际 ${data.length} 条`);
+  if (data.length !== 146) {
+    errors.push(`总条数异常：期望 146 条，实际 ${data.length} 条`);
   }
 
-  // 2. ID 001-145 check (missing / duplicate / format)
+  // 2. ID 001-146 check (missing / duplicate / format)
   const idCount = new Map();
   for (let i = 0; i < data.length; i += 1) {
     const id = String(data[i]['编号'] ?? '');
@@ -56,7 +58,7 @@ function main() {
   const missingIds = [];
   const extraIds = [];
   const expectedSet = new Set();
-  for (let n = 1; n <= 145; n += 1) {
+  for (let n = 1; n <= 146; n += 1) {
     const s = String(n).padStart(3, '0');
     expectedSet.add(s);
     if (!idCount.has(s)) missingIds.push(s);
@@ -68,7 +70,7 @@ function main() {
     errors.push(`缺失编号：${missingIds.join(', ')}`);
   }
   if (extraIds.length > 0) {
-    errors.push(`超出 001–145 范围的编号：${extraIds.join(', ')}`);
+    errors.push(`超出 001–146 范围的编号：${extraIds.join(', ')}`);
   }
 
   // 3. Field completeness, empty strings, year formats, tag delimiters, consistency
@@ -129,7 +131,7 @@ function main() {
     if (animeY !== '—' && !yearRegex.test(animeY)) {
       badAnimeYears.push(`${id}: "${animeY}"`);
     }
-    if (yearRegex.test(origY) && yearRegex.test(animeY) && Number(animeY) < Number(origY)) {
+    if (yearRegex.test(origY) && yearRegex.test(animeY) && Number(animeY) < Number(origY) && !REVERSE_MEDIA_IDS.has(id)) {
       yearOrderIssues.push(`${id}: 原作=${origY} > 动画=${animeY}`);
     }
 

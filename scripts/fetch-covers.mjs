@@ -535,7 +535,7 @@ async function main() {
     }
   }
 
-  lines.push('', '## 全表封面匹配明细（145 条）', '');
+  lines.push('', `## 全表封面匹配明细（${covers.length} 条）`, '');
   lines.push('| 编号 | 作品中文名 | 来源 | 匹配标题 | 年份 | sexual | 置信度 | 链接 |');
   lines.push('| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |');
 

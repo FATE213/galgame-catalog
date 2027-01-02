@@ -1422,6 +1422,18 @@
     "manual": true
   },
   {
+    "编号": "146",
+    "cover_url": "https://t.vndb.org/cv/98/159098.jpg",
+    "source": "vndb",
+    "source_id": "v60096",
+    "source_page_url": "https://vndb.org/v60096",
+    "sexual": 0,
+    "confidence": 100,
+    "matched_title": "メイド教育ー没落貴族・瑠璃川椿とメイドたちー",
+    "matched_year": 2026,
+    "manual": true
+  },
+  {
     "编号": "113",
     "cover_url": "https://lain.bgm.tv/r/400/pic/cover/l/9e/ac/3843_125H2.jpg",
     "source": "bangumi",

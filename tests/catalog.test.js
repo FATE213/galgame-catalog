@@ -95,9 +95,9 @@ test('多维度叠加筛选（年代 + 标签 + 附录/厂商 + 个人收藏状�
   const r3 = items.filter((it) => core.matchesCriteria(it, null, c3, user));
   assert.deepEqual(r3.map((x) => x['编号']), ['115', '116']);
 
-  // 清空筛选恢复 145 条
+  // 清空筛选恢复 146 条
   const rAll = items.filter((it) => core.matchesCriteria(it, null, makeCriteria(), user));
-  assert.equal(rAll.length, 145);
+  assert.equal(rAll.length, 146);
 });
 
 test('排序含异常/非纯数字年份时稳定将无法解析年份排至末尾且不报错', () => {
@@ -172,13 +172,13 @@ test('排序含异常/非纯数字年份时稳定将无法解析年份排至末�
   assert.deepEqual(core.sortItems(synthetic, 'orig-asc').map((x) => x['编号']), ['904', '902', '901', '903']);
   assert.deepEqual(core.sortItems(synthetic, 'orig-desc').map((x) => x['编号']), ['902', '904', '901', '903']);
 
-  // 真实 145 条数据包含 13 条无动画年份记录，排序后它们应全部集中在末尾
+  // 真实 146 条数据包含 13 条无动画年份记录，排序后它们应全部集中在末尾
   const realAnimeAsc = core.sortItems(items, 'anime-asc');
   const realAnimeDesc = core.sortItems(items, 'anime-desc');
-  assert.equal(realAnimeAsc.length, 145);
-  assert.equal(realAnimeDesc.length, 145);
-  assert.ok(realAnimeAsc.slice(132).every((x) => x._animeYear === null));
-  assert.ok(realAnimeDesc.slice(132).every((x) => x._animeYear === null));
+  assert.equal(realAnimeAsc.length, 146);
+  assert.equal(realAnimeDesc.length, 146);
+  assert.ok(realAnimeAsc.slice(133).every((x) => x._animeYear === null));
+  assert.ok(realAnimeDesc.slice(133).every((x) => x._animeYear === null));
 });
 
 test('收藏与观看状态导出、导入恢复及异常输入过滤', () => {
@@ -235,7 +235,7 @@ test('详情上下条导航按当前筛选结果顺序切换并处理首尾边�
 
 test('时间线分组按动画首播年份升序排列、附录置底且支持单厂商时间线', () => {
   const { groups, flat } = core.buildTimelineGroups(items);
-  assert.equal(flat.length, 145);
+  assert.equal(flat.length, 146);
 
   // 最后一个分组必须为附录且包含 10 条
   const lastGroup = groups[groups.length - 1];
@@ -392,7 +392,7 @@ test('v2 厂商专题统计、拼写容错搜索、外链生成与收藏报告',
 
   // 收藏报告统计
   const report = core.buildCollectionReport(items, makeUserState(['001', '002'], { '001': '看过', '003': '在看' }));
-  assert.equal(report.total, 145);
+  assert.equal(report.total, 146);
   assert.equal(report.favCount, 2);
   assert.equal(report.markedCount, 3);
   assert.equal(report.statusCounts['看过'], 1);
@@ -406,7 +406,7 @@ test('v3 covers.json 结构完整性与合法性校验', () => {
   assert.ok(fs.existsSync(coversPath), 'covers.json 必须存在');
   const covers = JSON.parse(fs.readFileSync(coversPath, 'utf-8'));
   assert.ok(Array.isArray(covers), 'covers.json 根节点必须是数组');
-  assert.equal(covers.length, 145, 'covers.json 必须包含 145 条记录');
+  assert.equal(covers.length, 146, 'covers.json 必须包含 146 条记录');
 
   const expectedKeys = ['编号', 'cover_url', 'source', 'source_id', 'source_page_url', 'sexual', 'confidence'];
   const seenIds = new Set();
@@ -439,8 +439,8 @@ test('v3 covers.json 结构完整性与合法性校验', () => {
       assert.equal(row.source_page_url, null);
     }
   }
-  assert.equal(seenIds.size, 145);
-  assert.ok(matchedCount >= 130, `匹配覆盖率过低: ${matchedCount}/145`);
+  assert.equal(seenIds.size, 146);
+  assert.ok(matchedCount >= 131, `匹配覆盖率过低: ${matchedCount}/146`);
 });
 
 test('v3 封面附加与无封面回退逻辑', () => {
@@ -520,7 +520,7 @@ test('v5 synopses.json 结构完整性、清洗合规与全覆盖校验', () => 
   assert.ok(fs.existsSync(synPath), 'synopses.json 必须存在');
   const synopses = JSON.parse(fs.readFileSync(synPath, 'utf-8'));
   assert.ok(Array.isArray(synopses), 'synopses.json 根节点必须是数组');
-  assert.equal(synopses.length, 145, 'synopses.json 必须包含 145 条记录');
+  assert.equal(synopses.length, 146, 'synopses.json 必须包含 146 条记录');
 
   const expectedKeys = ['id', 'synopsis', 'source', 'source_id', 'source_url', 'lang'];
   const seen = new Set();
@@ -545,7 +545,7 @@ test('v5 synopses.json 结构完整性、清洗合规与全覆盖校验', () => 
       assert.ok(/^https:\/\//.test(row.source_url), `无效来源链接: ${row.source_url}`);
     }
   }
-  assert.equal(seen.size, 145);
+  assert.equal(seen.size, 146);
 });
 
 test('v5 剧情简介挂载与搜索索引联动', () => {
@@ -624,4 +624,24 @@ test('v5.1 详情内嵌相似推荐、主题色标与极简画廊/自动放映�
   assert.ok(html.includes('id="detail-similar-box"'), '缺少详情相似推荐区块');
   assert.ok(html.includes('id="detail-palette"'), '缺少作品主题色标');
   assert.ok(js.includes("e.key.toLowerCase() === 'k'"), '缺少 Ctrl+K 快捷搜索映射');
+});
+
+test('新增条目 #146（女仆教育 / 第16章）数据、封面模糊保护与简介校验', () => {
+  const covers = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'covers.json'), 'utf-8'));
+  const synopses = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'synopses.json'), 'utf-8'));
+  const cloned = core.hydrateItems(rawData);
+  core.attachCovers(cloned, covers);
+  core.attachSynopses(cloned, synopses);
+
+  const entry146 = cloned.find((x) => x['编号'] === '146');
+  assert.ok(entry146, '必须包含 #146 条目');
+  assert.equal(entry146['原作厂商'], 'Purple software');
+  assert.equal(entry146['章节'].startsWith('16｜'), true);
+  assert.equal(entry146._cover.source_id, 'v60096');
+  assert.ok(entry146._synopsis && entry146._synopsis.lang === 'zh');
+  assert.equal(core.isNsfwCover(entry146), true);
+  assert.equal(core.shouldBlurCover(entry146, true, new Set()), true);
+
+  const jaHits = cloned.filter((it) => core.matchesCriteria(it, null, makeCriteria({ query: 'メイド教育' }), makeUserState()));
+  assert.deepEqual(jaHits.map((x) => x['编号']), ['146']);
 });

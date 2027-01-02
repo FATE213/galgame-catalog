@@ -430,7 +430,16 @@ async function main() {
   try {
     const overrides = JSON.parse(await fs.readFile(path.join(ROOT_DIR, 'scripts', 'synopsis-overrides.json'), 'utf-8'));
     for (const rec of outResults) {
-      if (rec && overrides[rec.id]) { rec.synopsis = overrides[rec.id]; rec.lang = 'zh'; }
+      if (rec && overrides[rec.id]) {
+        rec.synopsis = overrides[rec.id];
+        rec.lang = 'zh';
+        const c = coverMap.get(rec.id);
+        if (!rec.source && c && c.source) {
+          rec.source = c.source;
+          rec.source_id = String(c.source_id || '');
+          rec.source_url = c.source_page_url || null;
+        }
+      }
     }
   } catch (_) {}
   await fs.writeFile(CACHE_PATH, JSON.stringify(cache), 'utf-8');
@@ -458,7 +467,7 @@ async function main() {
   ];
 
   if (missing.length === 0) {
-    lines.push('无缺失条目（145/145 全部成功获取）。');
+    lines.push(`无缺失条目（${outResults.length}/${outResults.length} 全部成功获取）。`);
   } else {
     lines.push('| 编号 | 作品 | 原因说明 |');
     lines.push('| :--- | :--- | :--- |');
@@ -478,7 +487,7 @@ async function main() {
     }
   }
 
-  lines.push('', '## 全表简介索引（145 条）', '');
+  lines.push('', `## 全表简介索引（${outResults.length} 条）`, '');
   lines.push('| 编号 | 作品 | 来源 | 语言 | 长度 | 链接 |');
   lines.push('| :--- | :--- | :--- | :--- | :--- | :--- |');
   for (const r of outResults) {

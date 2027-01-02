@@ -1,17 +1,17 @@
 # 封面匹配核对报告（v3）
 
 - 生成时间：2026-12-29T06:38:42.005Z
-- 总条目数：145
-- 成功匹配：145 / 145（覆盖率 **100%**，含 5 条人工核对补齐，见 scripts/cover-overrides.json）
+- 总条目数：146
+- 成功匹配：146 / 146（覆盖率 **100%**，含 6 条人工核对补齐，见 scripts/cover-overrides.json）
   - Bangumi（动画封面）：116 条
-  - VNDB（原作游戏封面）：29 条
+  - VNDB（原作游戏封面）：30 条
 - 未匹配 / 留空：0 条
 
 ## 未匹配 / 低置信度留空清单
 
-全部条目均已匹配成功（049、071、120、123、144 为人工核对补齐）。
+全部条目均已匹配成功（049、071、120、123、144、146 为人工核对补齐）。
 
-## 全表封面匹配明细（145 条）
+## 全表封面匹配明细（146 条）
 
 | 编号 | 作品中文名 | 来源 | 匹配标题 | 年份 | sexual | 置信度 | 链接 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -144,6 +144,7 @@
 | 111 | 黑兽 | vndb | Kuroinu ~Kedakaki Seijo wa Hakudaku ni Somaru~ | 2010 | 2 | 78 | [v3706](https://vndb.org/v3706) |
 | 112 | 对魔忍阿莎姬 | vndb | Taimanin Asagi | 2005 | 0.8 | 100 | [v731](https://vndb.org/v731) |
 | 144 | 兰斯 01 寻找小光 | vndb | Rance 01 - Hikari o Motomete - | 2013 | 0 | 100（人工） | [v14022](https://vndb.org/v14022) |
+| 146 | 女仆教育。－没落贵族・瑠璃川椿与女仆们－ | vndb | メイド教育ー没落貴族・瑠璃川椿とメイドたちー | 2026 | 0 | 100（人工） | [v60096](https://vndb.org/v60096) |
 | 113 | BALDR FORCE | bangumi | 机甲战记 | 2006 | null | 85 | [3843](https://bgm.tv/subject/3843) |
 | 145 | 青空下的约定 | bangumi | 青空下的约定 | 2007 | null | 90 | [9732](https://bgm.tv/subject/9732) |
 | 120 | Tayutama -Kiss on my Deity- | bangumi | タユタマ -Kiss on my Deity- | 2009 | null | 100（人工） | [1605](https://bgm.tv/subject/1605) |
