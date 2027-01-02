@@ -148,7 +148,7 @@
 | 113 | BALDR FORCE | bangumi | 机甲战记 | 2006 | null | 85 | [3843](https://bgm.tv/subject/3843) |
 | 145 | 青空下的约定 | bangumi | 青空下的约定 | 2007 | null | 90 | [9732](https://bgm.tv/subject/9732) |
 | 120 | Tayutama -Kiss on my Deity- | bangumi | タユタマ -Kiss on my Deity- | 2009 | null | 100（人工） | [1605](https://bgm.tv/subject/1605) |
-| 123 | Welcome to Pia Carrot! | vndb | Pia♥Carrot e Youkoso!! | 1996 | 0 | 100（人工） | [v169](https://vndb.org/v169) |
+| 123 | Welcome to Pia Carrot! | vndb | Pia♥Carrot e Youkoso!! ~We've Been Waiting for You~ | 1996 | 0 | 100（人工） | [v169](https://vndb.org/v169) |
 | 125 | NEKOPARA | bangumi | NEKOPARA OVA | 2017 | null | 95 | [186394](https://bgm.tv/subject/186394) |
 | 126 | NEKOPARA Extra | bangumi | NEKOPARA | 2020 | null | 75 | [270274](https://bgm.tv/subject/270274) |
 | 040 | ANONYMOUS;CODE | vndb | ANONYMOUS;CODE | 2022 | 0 | 90 | [v17101](https://vndb.org/v17101) |

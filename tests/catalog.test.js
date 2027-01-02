@@ -644,4 +644,12 @@ test('新增条目 #146（女仆教育 / 第16章）数据、封面模糊保护�
 
   const jaHits = cloned.filter((it) => core.matchesCriteria(it, null, makeCriteria({ query: 'メイド教育' }), makeUserState()));
   assert.deepEqual(jaHits.map((x) => x['编号']), ['146']);
+
+  const purpleProfile = core.buildVendorProfile('Purple software', cloned);
+  assert.equal(purpleProfile.total, 2);
+  assert.deepEqual(purpleProfile.works.map((x) => x['编号']), ['070', '146']);
+
+  const sim146 = core.getSimilarWorks(entry146, cloned, 4);
+  assert.equal(sim146.length, 4);
+  assert.ok(sim146.every((entry) => entry.item['编号'] !== '146'));
 });
