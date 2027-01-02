@@ -14,6 +14,7 @@ galgame-catalog/
 ├── sw.js                       # Service Worker（外壳/JSON 预缓存 + 外链封面运行时缓存）
 ├── manifest.webmanifest        # PWA 应用清单（适配 GitHub Pages 子路径）
 ├── icons/                      # 网站与 PWA 图标（favicon.png / brand-icon.png / 192 / 512）
+├── assets/whale/               # 鲸鱼娘主题开/关灯动画素材（idle / light-on / light-off WebP）
 ├── galgame-catalog-data.json   # 唯一目录数据源（145 条原始 JSON，未改写）
 ├── covers.json                 # 外链封面映射表（145/145 条远程 URL 与置信度）
 ├── cover-audit-report.md       # 145 条作品封面匹配明细审计表

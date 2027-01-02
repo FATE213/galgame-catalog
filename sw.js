@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'galgame-catalog-v5.0.2';
+const CACHE_VERSION = 'galgame-catalog-v5.0.3';
 const COVER_CACHE = 'galgame-covers-v5';
 const MAX_COVER_CACHE = 80;
 const COVER_HOSTS = new Set(['lain.bgm.tv', 't.vndb.org']);
@@ -10,6 +10,9 @@ const SHELL_ASSETS = [
   './index.html',
   './styles.css',
   './app.js',
+  './assets/whale/whale-idle.webp',
+  './assets/whale/whale-light-on.webp',
+  './assets/whale/whale-light-off.webp',
   './galgame-catalog-data.json',
   './covers.json',
   './synopses.json',

@@ -236,15 +236,32 @@
     applyTheme(saved, false);
   }
 
+  const WHALE_ASSETS = {
+    idle: './assets/whale/whale-idle.webp',
+    on: './assets/whale/whale-light-on.webp',
+    off: './assets/whale/whale-light-off.webp',
+  };
+
+  function preloadWhaleThemeSprites() {
+    if (typeof Image === 'undefined') return;
+    for (const src of Object.values(WHALE_ASSETS)) {
+      const img = new Image();
+      img.src = src;
+    }
+  }
+
   function applyTheme(theme, save = true) {
     document.documentElement.setAttribute('data-theme', theme);
-    if (els.themeToggleLabel) {
-      els.themeToggleLabel.textContent = theme === 'dark' ? '浅色模式' : '深色模式';
-    } else if (els.themeToggle) {
-      els.themeToggle.textContent = theme === 'dark' ? '浅色模式' : '深色模式';
+    if (els.themeToggle) {
+      els.themeToggle.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
     }
-    if (els.themeIconSun) els.themeIconSun.hidden = theme !== 'dark';
-    if (els.themeIconMoon) els.themeIconMoon.hidden = theme === 'dark';
+    if (!els.themeToggle || !els.themeToggle.classList.contains('is-animating')) {
+      if (els.themeToggleLabel) {
+        els.themeToggleLabel.textContent = theme === 'dark' ? '点击开灯' : '点击关灯';
+      } else if (els.themeToggle) {
+        els.themeToggle.textContent = theme === 'dark' ? '点击开灯' : '点击关灯';
+      }
+    }
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', theme === 'dark' ? '#0b0e18' : '#f6f7fb');
@@ -2838,9 +2855,55 @@
   }
 
   function bindEvents() {
+    window.addEventListener('load', preloadWhaleThemeSprites, { once: true });
+
     els.themeToggle.addEventListener('click', () => {
-      const cur = document.documentElement.getAttribute('data-theme');
-      applyTheme(cur === 'dark' ? 'light' : 'dark');
+      if (els.themeToggle.classList.contains('is-animating')) return;
+      const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      const reducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (reducedMotion) {
+        applyTheme(next);
+        return;
+      }
+
+      els.themeToggle.classList.add('is-animating');
+      els.themeToggle.setAttribute('aria-busy', 'true');
+      if (els.themeToggleLabel) {
+        els.themeToggleLabel.textContent = next === 'light' ? '正在开灯…' : '正在关灯…';
+      }
+      if (els.whaleThemeCharacter) {
+        els.whaleThemeCharacter.src = next === 'light' ? WHALE_ASSETS.on : WHALE_ASSETS.off;
+      }
+
+      if (els.themeLightWave) {
+        const rect = els.themeToggle.getBoundingClientRect();
+        els.themeLightWave.style.setProperty('--wave-x', `${Math.round(rect.left + rect.width / 2)}px`);
+        els.themeLightWave.style.setProperty('--wave-y', `${Math.round(rect.top + rect.height / 2)}px`);
+        els.themeLightWave.classList.toggle('is-dark-wave', next === 'dark');
+        els.themeLightWave.classList.remove('is-playing');
+        void els.themeLightWave.offsetWidth;
+        els.themeLightWave.classList.add('is-playing');
+      }
+
+      window.setTimeout(() => {
+        applyTheme(next);
+      }, 220);
+
+      window.setTimeout(() => {
+        els.themeToggle.classList.remove('is-animating');
+        els.themeToggle.removeAttribute('aria-busy');
+        if (els.whaleThemeCharacter) {
+          els.whaleThemeCharacter.src = WHALE_ASSETS.idle;
+        }
+        applyTheme(next, false);
+        if (els.themeLightWave) {
+          els.themeLightWave.classList.remove('is-playing');
+        }
+      }, 480);
     });
 
     els.swReloadBtn.addEventListener('click', () => {
@@ -3043,8 +3106,8 @@
     els.siteHeader = $('site-header');
     els.themeToggle = $('theme-toggle');
     els.themeToggleLabel = $('theme-toggle-label');
-    els.themeIconSun = $('theme-icon-sun');
-    els.themeIconMoon = $('theme-icon-moon');
+    els.whaleThemeCharacter = $('whale-theme-character');
+    els.themeLightWave = $('theme-light-wave');
     els.randomBtn = $('random-btn');
     els.heroCollage = $('hero-collage');
     els.statTotal = $('stat-total');

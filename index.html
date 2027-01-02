@@ -54,19 +54,35 @@
           <span>随机抽一部</span>
         </button>
 
-        <button type="button" id="theme-toggle" class="btn btn-ghost" title="切换深色/浅色主题" aria-label="切换深色或浅色主题">
-          <svg id="theme-icon-sun" class="theme-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-          </svg>
-          <svg id="theme-icon-moon" class="theme-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-          </svg>
-          <span id="theme-toggle-label">浅色模式</span>
+        <button
+          type="button"
+          id="theme-toggle"
+          class="whale-theme-control"
+          title="让鲸鱼娘开灯 / 关灯"
+          aria-label="切换深色或浅色主题"
+          aria-pressed="true"
+        >
+          <span class="whale-theme-sprite" aria-hidden="true">
+            <img
+              id="whale-theme-character"
+              src="./assets/whale/whale-idle.webp"
+              alt=""
+              width="48"
+              height="56"
+              decoding="async"
+            />
+            <span class="whale-theme-sparkle" aria-hidden="true">✦</span>
+          </span>
+          <span class="whale-theme-copy">
+            <span class="whale-theme-name">鲸鱼娘</span>
+            <span id="theme-toggle-label" class="whale-theme-hint">点击开灯</span>
+          </span>
         </button>
       </nav>
     </div>
   </header>
+
+  <div id="theme-light-wave" class="theme-light-wave" aria-hidden="true"></div>
 
   <main class="container main-content">
     <section class="hero-banner" aria-label="站点概览与馆藏指标">
