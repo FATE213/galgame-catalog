@@ -212,7 +212,7 @@
               type="search"
               id="search-input"
               class="search-input"
-              placeholder="搜索标题 / 厂商 / 标签 / 编号"
+              placeholder="搜索标题 / 厂商 / 标签 / 编号（/ 或 Ctrl+K）"
               autocomplete="off"
               aria-label="搜索作品"
             />
@@ -243,6 +243,8 @@
               <button type="button" class="view-btn" data-view="table" aria-pressed="false" aria-label="切换到表格视图">表格</button>
               <button type="button" class="view-btn" data-view="timeline" aria-pressed="false" aria-label="切换到时间线视图">时间线</button>
             </div>
+
+            <button type="button" id="card-density-btn" class="btn btn-small btn-outline" aria-pressed="false" title="切换极简纯享 / 完整卡片信息" aria-label="切换海报墙极简模式">纯享</button>
           </div>
         </div>
 
@@ -501,7 +503,10 @@
 
     <div class="drawer-nav-bar" aria-label="作品上下切换">
       <button type="button" id="drawer-prev-btn" class="btn btn-small btn-outline" aria-label="上一条作品（快捷键左箭头）" title="上一条 (←)">← 上一条</button>
-      <span id="drawer-pos" class="drawer-pos" aria-live="polite">—</span>
+      <div class="drawer-nav-center">
+        <span id="drawer-pos" class="drawer-pos" aria-live="polite">—</span>
+        <button type="button" id="drawer-autoplay-btn" class="btn btn-small btn-outline" aria-pressed="false" aria-label="开启或暂停自动放映">自动放映</button>
+      </div>
       <button type="button" id="drawer-next-btn" class="btn btn-small btn-outline" aria-label="下一条作品（快捷键右箭头）" title="下一条 (→)">下一条 →</button>
     </div>
 
@@ -509,10 +514,12 @@
       <div class="detail-hero-grid">
         <div class="detail-cover-col">
           <div id="detail-cover" class="detail-cover">
+            <span class="detail-frame-corners" aria-hidden="true"></span>
             <span id="detail-cover-char" class="detail-cover-char">K</span>
             <span id="detail-cover-code" class="detail-cover-code">#001</span>
           </div>
           <div id="detail-cover-source" class="detail-cover-source"></div>
+          <div id="detail-palette" class="detail-palette" aria-label="作品主题色标"></div>
         </div>
 
         <div class="detail-head-col">
@@ -545,6 +552,11 @@
       </section>
 
       <dl id="detail-fields" class="detail-fields"></dl>
+
+      <section id="detail-similar-box" class="detail-similar-box" aria-label="相似作品推荐" hidden>
+        <h3 class="detail-ext-title">相似作品推荐（同厂商 / 同标签）</h3>
+        <div id="detail-similar-grid" class="detail-similar-grid"></div>
+      </section>
 
       <div class="detail-external-box">
         <h3 class="detail-ext-title">外部数据库站内搜索</h3>

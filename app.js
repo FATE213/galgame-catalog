@@ -10,6 +10,8 @@
   const THEME_KEY = 'galgame_catalog_theme_v1';
   const BLUR_NSFW_KEY = 'galgame_catalog_blur_nsfw_v1';
   const TIMELINE_THUMB_KEY = 'galgame_catalog_timeline_thumb_v1';
+  const CARD_DENSITY_KEY = 'galgame_catalog_card_density_v1';
+  const AUTOPLAY_INTERVAL_MS = 4500;
 
   const COVER_GRADIENTS = [
     ['#1e1b4b', '#ec4899'],
@@ -65,6 +67,8 @@
     coversMap: new Map(),
     blurNsfw: true,
     showTimelineThumb: false,
+    compactCards: false,
+    autoplay: false,
     revealedNsfwIds: new Set(),
     user: {
       favorites: new Set(),
@@ -75,6 +79,7 @@
   const els = {};
   let waitingSwWorker = null;
   let recentSearchTimer = null;
+  let autoplayTimer = null;
 
   function $(id) {
     return document.getElementById(id);
@@ -134,6 +139,13 @@
     const idx = Number.isFinite(num) ? num % COVER_GRADIENTS.length : 0;
     const [c1, c2] = COVER_GRADIENTS[idx];
     return `linear-gradient(135deg, ${c1} 0%, ${c2} 100%)`;
+  }
+
+  function getCoverPalette(item) {
+    const num = parseInt(item['编号'], 10);
+    const idx = Number.isFinite(num) ? num % COVER_GRADIENTS.length : 0;
+    const [c1, c2] = COVER_GRADIENTS[idx];
+    return [c1.toUpperCase(), '#818CF8', c2.toUpperCase()];
   }
 
   function getMonogram(zhTitle) {
@@ -330,17 +342,41 @@
   function loadDisplayPrefs() {
     let blur = true;
     let tlThumb = false;
+    let compact = false;
     try {
       const rawBlur = localStorage.getItem(BLUR_NSFW_KEY);
       if (rawBlur === 'false') blur = false;
       else if (rawBlur === 'true') blur = true;
       const rawTl = localStorage.getItem(TIMELINE_THUMB_KEY);
       if (rawTl === 'true') tlThumb = true;
+      const rawCompact = localStorage.getItem(CARD_DENSITY_KEY);
+      if (rawCompact === 'true') compact = true;
     } catch (_) {}
     state.blurNsfw = blur;
     state.showTimelineThumb = tlThumb;
+    state.compactCards = compact;
     if (els.settingBlurNsfw) {
       els.settingBlurNsfw.checked = blur;
+    }
+    applyCardDensityUi();
+  }
+
+  function saveCardDensityPref(val) {
+    state.compactCards = Boolean(val);
+    try {
+      localStorage.setItem(CARD_DENSITY_KEY, state.compactCards ? 'true' : 'false');
+    } catch (_) {}
+    applyCardDensityUi();
+  }
+
+  function applyCardDensityUi() {
+    if (els.cardGrid) {
+      els.cardGrid.classList.toggle('is-compact-cards', state.compactCards);
+    }
+    if (els.cardDensityBtn) {
+      els.cardDensityBtn.classList.toggle('is-active', state.compactCards);
+      els.cardDensityBtn.setAttribute('aria-pressed', String(state.compactCards));
+      els.cardDensityBtn.hidden = state.view !== 'card';
     }
   }
 
@@ -1543,6 +1579,7 @@
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     }
+    applyCardDensityUi();
 
     if (state.activeDetailId) {
       updateDrawerNav(state.activeDetailId);
@@ -1656,7 +1693,188 @@
     const target = delta < 0 ? nav.prev : nav.next;
     if (target) {
       openDetail(target['编号'], { preserveFocus: true });
+      if (state.autoplay) scheduleAutoplayStep();
     }
+  }
+
+  function stopAutoplay() {
+    state.autoplay = false;
+    clearTimeout(autoplayTimer);
+    autoplayTimer = null;
+    if (els.drawerAutoplayBtn) {
+      els.drawerAutoplayBtn.classList.remove('is-active');
+      els.drawerAutoplayBtn.setAttribute('aria-pressed', 'false');
+      els.drawerAutoplayBtn.textContent = '自动放映';
+    }
+  }
+
+  function scheduleAutoplayStep() {
+    clearTimeout(autoplayTimer);
+    if (!state.autoplay || !state.activeDetailId || els.detailDrawer.hidden) return;
+    autoplayTimer = setTimeout(() => {
+      if (!state.autoplay || !state.activeDetailId || els.detailDrawer.hidden) return;
+      const pool = state.filtered.length > 0 ? state.filtered : state.items;
+      if (pool.length <= 1) {
+        stopAutoplay();
+        return;
+      }
+      const idx = pool.findIndex((it) => it['编号'] === state.activeDetailId);
+      const nextItem = pool[(idx + 1) % pool.length];
+      if (nextItem) {
+        openDetail(nextItem['编号'], { preserveFocus: true });
+      }
+      scheduleAutoplayStep();
+    }, AUTOPLAY_INTERVAL_MS);
+  }
+
+  function toggleAutoplay() {
+    if (state.autoplay) {
+      stopAutoplay();
+      return;
+    }
+    const pool = state.filtered.length > 0 ? state.filtered : state.items;
+    if (pool.length <= 1) {
+      showToast('当前列表仅 1 部作品，无法自动放映');
+      return;
+    }
+    state.autoplay = true;
+    if (els.drawerAutoplayBtn) {
+      els.drawerAutoplayBtn.classList.add('is-active');
+      els.drawerAutoplayBtn.setAttribute('aria-pressed', 'true');
+      els.drawerAutoplayBtn.textContent = '暂停放映';
+    }
+    scheduleAutoplayStep();
+  }
+
+  function getSimilarWorks(item, allItems = state.items, limit = 4) {
+    if (!item || !Array.isArray(allItems) || allItems.length <= 1) return [];
+    const targetVendor = displayVal(item['原作厂商']);
+    const targetTags = new Set(item._tagTokens.filter((t) => t !== '—'));
+    const targetFormats = new Set(item._formatTokens.filter((f) => f !== '—'));
+
+    const scored = [];
+    for (const cand of allItems) {
+      if (cand['编号'] === item['编号']) continue;
+      let score = 0;
+      const reasons = [];
+
+      const candVendor = displayVal(cand['原作厂商']);
+      if (targetVendor !== '—' && candVendor === targetVendor) {
+        score += 4;
+        reasons.push(candVendor);
+      }
+
+      const sharedTags = [];
+      for (const tok of new Set(cand._tagTokens)) {
+        if (targetTags.has(tok)) {
+          score += 2.5;
+          sharedTags.push(tok);
+        }
+      }
+      if (sharedTags.length > 0) {
+        reasons.push(sharedTags.slice(0, 2).join('/'));
+      }
+
+      if (cand._decade && cand._decade === item._decade) {
+        score += 1;
+      }
+
+      for (const fmt of new Set(cand._formatTokens)) {
+        if (targetFormats.has(fmt)) {
+          score += 0.6;
+          break;
+        }
+      }
+
+      if (!item._isAppendix && cand._isAppendix) {
+        score -= 2.5;
+      }
+
+      if (score > 0) {
+        scored.push({
+          item: cand,
+          score,
+          reason: reasons.slice(0, 2).join(' · ') || cand._decade,
+        });
+      }
+    }
+
+    scored.sort(
+      (a, b) =>
+        b.score - a.score ||
+        (parseInt(a.item['编号'], 10) || 0) - (parseInt(b.item['编号'], 10) || 0),
+    );
+    return scored.slice(0, limit);
+  }
+
+  function renderDetailPalette(item) {
+    if (!els.detailPalette) return;
+    els.detailPalette.innerHTML = '';
+    const palette = getCoverPalette(item);
+    const badge = document.createElement('span');
+    badge.className = 'palette-kicker';
+    badge.textContent = '色标';
+    els.detailPalette.appendChild(badge);
+    for (const hex of palette) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'palette-swatch';
+      btn.style.background = hex;
+      btn.title = `复制色值 ${hex}`;
+      btn.setAttribute('aria-label', `复制作品主题色值 ${hex}`);
+      btn.addEventListener('click', async () => {
+        const ok = await copyTextToClipboard(hex);
+        showToast(ok ? `已复制色值 ${hex}` : hex);
+      });
+      els.detailPalette.appendChild(btn);
+    }
+    const hexLabel = document.createElement('span');
+    hexLabel.className = 'palette-hex';
+    hexLabel.textContent = palette[2];
+    els.detailPalette.appendChild(hexLabel);
+  }
+
+  function renderDetailSimilar(item) {
+    if (!els.detailSimilarBox || !els.detailSimilarGrid) return;
+    const simList = getSimilarWorks(item, state.items, 4);
+    els.detailSimilarGrid.innerHTML = '';
+    if (simList.length === 0) {
+      els.detailSimilarBox.hidden = true;
+      return;
+    }
+    els.detailSimilarBox.hidden = false;
+    const frag = document.createDocumentFragment();
+    for (const { item: sim, reason } of simList) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'similar-card';
+      btn.setAttribute('aria-label', `查看相似作品《${sim._title.zh}》`);
+
+      const poster = document.createElement('span');
+      poster.className = 'similar-poster';
+      poster.style.background = sim._gradient;
+      const mono = document.createElement('span');
+      mono.className = 'similar-poster-char';
+      mono.textContent = sim._monogram;
+      poster.appendChild(mono);
+      attachCoverVisual(poster, sim, { imgClass: 'similar-poster-img', compact: true, lazy: true });
+
+      const title = document.createElement('span');
+      title.className = 'similar-title';
+      title.textContent = sim._title.zh;
+
+      const reasonEl = document.createElement('span');
+      reasonEl.className = 'similar-reason';
+      reasonEl.textContent = reason;
+
+      btn.append(poster, title, reasonEl);
+      btn.addEventListener('click', () => {
+        openDetail(sim['编号'], { preserveFocus: true });
+        if (state.autoplay) scheduleAutoplayStep();
+      });
+      frag.appendChild(btn);
+    }
+    els.detailSimilarGrid.appendChild(frag);
   }
 
   function renderDetailCoverSource(item) {
@@ -1725,6 +1943,7 @@
       withBackdrop: true,
     });
     renderDetailCoverSource(item);
+    renderDetailPalette(item);
 
     els.detailTitle.textContent = item._title.zh;
     els.detailSubtitles.textContent =
@@ -1776,6 +1995,9 @@
       els.detailFields.append(dt, dd);
     }
 
+    // Similar works embedded inside detail modal
+    renderDetailSimilar(item);
+
     // External search links
     const ext = buildExternalSearchLinks(item);
     els.detailExternalLinks.innerHTML = '';
@@ -1805,6 +2027,7 @@
   }
 
   function closeDetail() {
+    stopAutoplay();
     state.activeDetailId = null;
     els.detailDrawer.hidden = true;
     els.detailBackdrop.hidden = true;
@@ -2990,6 +3213,14 @@
     els.drawerRandomBtn.addEventListener('click', pickRandomWork);
     els.drawerPrevBtn.addEventListener('click', () => navigateDetail(-1));
     els.drawerNextBtn.addEventListener('click', () => navigateDetail(1));
+    if (els.drawerAutoplayBtn) {
+      els.drawerAutoplayBtn.addEventListener('click', toggleAutoplay);
+    }
+    if (els.cardDensityBtn) {
+      els.cardDensityBtn.addEventListener('click', () => {
+        saveCardDensityPref(!state.compactCards);
+      });
+    }
 
     els.detailCopyLinkBtn.addEventListener('click', copyDetailLink);
     els.detailShareBtn.addEventListener('click', shareDetail);
@@ -3085,6 +3316,15 @@
           navigateDetail(e.key === 'ArrowLeft' ? -1 : 1);
           return;
         }
+      }
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (!els.detailDrawer.hidden) closeDetail();
+        if (state.tab !== 'catalog') switchTab('catalog');
+        els.searchInput.focus();
+        els.searchInput.select();
+        return;
       }
 
       if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -3198,10 +3438,15 @@
     els.drawerRandomBtn = $('drawer-random-btn');
     els.drawerPrevBtn = $('drawer-prev-btn');
     els.drawerNextBtn = $('drawer-next-btn');
+    els.drawerAutoplayBtn = $('drawer-autoplay-btn');
     els.drawerPos = $('drawer-pos');
     els.drawerCloseBtn = $('drawer-close-btn');
+    els.cardDensityBtn = $('card-density-btn');
     els.detailCover = $('detail-cover');
     els.detailCoverSource = $('detail-cover-source');
+    els.detailPalette = $('detail-palette');
+    els.detailSimilarBox = $('detail-similar-box');
+    els.detailSimilarGrid = $('detail-similar-grid');
     els.detailCoverChar = $('detail-cover-char');
     els.detailCoverCode = $('detail-cover-code');
     els.detailTitle = $('detail-title');
@@ -3250,6 +3495,8 @@
     buildExternalSearchLinks,
     buildVendorProfile,
     buildRecommendations,
+    getSimilarWorks,
+    getCoverPalette,
     buildCollectionReport,
     hydrateItems,
     attachCovers,

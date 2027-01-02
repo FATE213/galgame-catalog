@@ -605,3 +605,23 @@ test('v5 居中详情浮层、回到顶部按钮与 PWA 缓存清单配置校验
   assert.ok(sw.includes('./synopses.json'), 'sw.js 未缓存 synopses.json');
   assert.ok(/galgame-catalog-v5\./.test(sw), 'sw.js 缓存版本号未升级至 v5');
 });
+
+test('v5.1 详情内嵌相似推荐、主题色标与极简画廊/自动放映融合校验', () => {
+  const kanon = items.find((x) => x['编号'] === '001');
+  const sim = core.getSimilarWorks(kanon, items, 4);
+  assert.equal(sim.length, 4);
+  assert.ok(sim.every((entry) => entry.item['编号'] !== '001'), '相似推荐不能包含自身');
+  assert.ok(sim.some((entry) => entry.item['原作厂商'] === "Key（Visual Art's）"), '应优先推荐同厂作品');
+
+  const pal = core.getCoverPalette(kanon);
+  assert.equal(pal.length, 3);
+  assert.ok(pal.every((hex) => /^#[0-9A-F]{6}$/.test(hex)), '色标应为 3 个十六进制颜色');
+
+  const html = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf-8');
+  const js = fs.readFileSync(path.resolve(__dirname, '..', 'app.js'), 'utf-8');
+  assert.ok(html.includes('id="card-density-btn"'), '缺少极简纯享视图开关');
+  assert.ok(html.includes('id="drawer-autoplay-btn"'), '缺少详情自动放映按钮');
+  assert.ok(html.includes('id="detail-similar-box"'), '缺少详情相似推荐区块');
+  assert.ok(html.includes('id="detail-palette"'), '缺少作品主题色标');
+  assert.ok(js.includes("e.key.toLowerCase() === 'k'"), '缺少 Ctrl+K 快捷搜索映射');
+});
